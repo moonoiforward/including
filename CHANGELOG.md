@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented here.
 
+## 0.0.27
+
+- Lowered the minimum Node.js runtime version to 16.20.2.
+
 ## 0.0.26
 
 This release establishes the improved public API for new users.

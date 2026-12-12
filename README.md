@@ -171,7 +171,7 @@ npm install including
 
 The JavaScript examples below use CommonJS (`require`) in a Node.js project without `"type": "module"`. The package includes TypeScript declarations; see [TypeScript](#typescript). Express.js and NestJS are optional integrations, not prerequisites for the core examples.
 
-The package ships CommonJS with type declarations and depends on `node-fetch` 2. CI runs the tests on Node.js 22.
+The package requires Node.js 16.20.2 or later at runtime. It ships CommonJS with type declarations and depends on `node-fetch` 2. Use Node.js 22 to run the full test suite.
 
 <a id="quick-start-combine-two-api-responses"></a>
 
