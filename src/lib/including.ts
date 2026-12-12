@@ -193,6 +193,17 @@ async function resolveChildRequests(
   return requestForChildren({ sessionId, identities, inc, where, dimension, isBranch });
 }
 
+function mergeHeaders(sessionId: string, headers: Record<string, unknown>) {
+  // Preserve the winning spelling for callbacks while matching HTTP names case-insensitively.
+  const fields = new Map<string, [string, unknown]>();
+  for (const source of [Session.getHeaders(sessionId), headers]) {
+    for (const entry of Object.entries(source)) {
+      fields.set(entry[0].toLowerCase(), entry);
+    }
+  }
+  return Object.fromEntries(fields.values());
+}
+
 async function requestForChildren({
   sessionId,
   identity,
@@ -220,10 +231,6 @@ async function requestForChildren({
   });
   let query: any;
   let body: any;
-  let headers: any = {
-    ...Session.getHeaders(sessionId),
-    ...inc.headers,
-  };
   query = createQuery({
     query: inc.query,
     sessionId,
@@ -246,7 +253,7 @@ async function requestForChildren({
   }
   const requestOption = {
     method: inc.method,
-    headers: inc._headers || headers,
+    headers: inc._headers || mergeHeaders(sessionId, inc.headers),
     query: inc._query || query,
     body: inc._body || body,
     timeout: inc.timeout || Session.getTimeout(sessionId),
@@ -344,7 +351,18 @@ export async function processResponse({
     }
     return resolveChildRequests(child, { sessionId, flatData, keys, dimension, isBranch });
   }));
-  const combined = results.reduce((merged, result) => ({ ...merged, ...result }), flatData);
+  // Remove old descendants only where a child actually wrote a replacement.
+  // Walk path boundaries so replacing "profile" leaves "profileExtra" intact.
+  const replacements = Object.assign(Object.create(null), ...results);
+  for (const key of keys) {
+    for (let dot = key.indexOf("."); dot !== -1; dot = key.indexOf(".", dot + 1)) {
+      if (Object.prototype.hasOwnProperty.call(replacements, key.slice(0, dot))) {
+        delete flatData[key];
+        break;
+      }
+    }
+  }
+  const combined = { ...flatData, ...replacements };
   if (isArray) {
     const unflatten: any = MyObject.unflatten(combined);
     if (inc.branches?.length) {
@@ -380,7 +398,7 @@ async function request(
   const params = {
     query: inc.query,
     method: inc.method,
-    headers: { ...Session.getHeaders(sessionId), ...inc.headers },
+    headers: mergeHeaders(sessionId, inc.headers),
     body: inc.body,
     timeout: inc.timeout || Session.getTimeout(sessionId),
   };

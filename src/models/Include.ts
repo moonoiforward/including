@@ -332,6 +332,7 @@ export class Include implements IncludeInterface {
     return bool;
   }
 
+  /** @deprecated Use an IncludeInterface object with `on`, `foreign` and `local` for a batch join. */
   static buildIncludeQueryList(
     params: IncludSentenceQueryListParameter
   ): Include {
@@ -353,6 +354,7 @@ export class Include implements IncludeInterface {
     return include;
   }
 
+  /** @deprecated Use an IncludeInterface object with `params` for per-row URL lookups. */
   static buildIncludeQueryEachByParams(
     params: IncludSentenceQueryOnParamsParameter
   ): Include {
@@ -372,6 +374,7 @@ export class Include implements IncludeInterface {
     return include;
   }
 
+  /** @deprecated Use an IncludeInterface object with `on`, `foreign` and `each: true` for per-row filters. */
   static buildIncludeQueryEach(
     params: IncludSentenceQueryEachItemParameter
   ): Include {

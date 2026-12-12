@@ -22,6 +22,27 @@ const model = (name, options) => ({
   ...options,
 });
 
+test("entry headers override shared headers regardless of case at every depth", async () => {
+  const shared = Object.freeze({ Authorization: "shared", "X-Trace": "trace" });
+  const seen = {};
+  respond = async (url, request) => {
+    seen[new URL(url).pathname] = [request.headers.get("authorization"), request.headers.get("x-trace")];
+    return new Response('{"id":1}');
+  };
+  await including({ headers: shared, list: [
+    model("root", {
+      headers: { authorization: "root" },
+      includes: [model("child", { params: ["id"], headers: { AUTHORIZATION: "child" } })],
+      branches: [model("branch", { headers: { aUtHoRiZaTiOn: "branch" } })],
+    }),
+    model("sibling"),
+  ] });
+  assert.deepEqual(seen, {
+    "/root": ["root", "trace"], "/child": ["child", "trace"],
+    "/branch": ["branch", "trace"], "/sibling": ["shared", "trace"],
+  });
+});
+
 test("include builders keep authorization out of the URL and body", async () => {
   for (const build of [Include.buildIncludeQueryList, Include.buildIncludeQueryEach, Include.buildIncludeQueryEachByParams]) {
     const child = build({

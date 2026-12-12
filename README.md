@@ -1069,7 +1069,7 @@ const API = "https://dummyjson.com";
 
 #### Shared headers, URL placeholders and timeout
 
-`headers`, `replaces` and `timeout` on the `including()` call apply to every request. Headers set on a single entry are merged over the shared ones.
+`headers`, `replaces` and `timeout` on the `including()` call apply to every request. Entry headers override shared headers case-insensitively. For example, an entry's `authorization` replaces the shared `Authorization` value.
 
 ```js
 including({
@@ -1288,6 +1288,18 @@ including(config).then((result) => {
 
 `IncludeInterface` describes a single entry, if you want to type entries on their own. Type declarations describe the configuration interface; they do not guarantee the runtime shape of upstream responses. Validate or narrow result types where needed.
 
+### Migrating from deprecated Include builders
+
+The three static builders still work. You can replace each call with a plain object in `includes`. For a parent with a `userId` field, choose the example that matches your API.
+
+| Deprecated method | Plain configuration |
+| --- | --- |
+| `Include.buildIncludeQueryList()` | `{ model: "user", method: "GET", url: "/users", on: "userId", foreign: "id", local: "id" }` |
+| `Include.buildIncludeQueryEach()` | `{ model: "user", method: "GET", url: "/users", on: "userId", foreign: "id", each: true }` |
+| `Include.buildIncludeQueryEachByParams()` | `{ model: "user", method: "GET", url: "/users/$1", params: ["userId"] }` |
+
+Use your full API URL in place of the example paths. Map `headerIs`, `queryIs` and `bodyIs` to `headers`, `query` and `body`. The callbacks `buildQuery`, `buildBody` and `buildHeaders` remain supported.
+
 ### Option reference
 
 #### `including(options)` and `combining(data, options)`
@@ -1385,6 +1397,7 @@ checkConfig().catch(console.error);
 - `each` and `params` send no request for an empty value (`null`, `""`, `[]` or an array of only those), since it would carry no filter. That row gets `default` if set, otherwise `[]` for an array value and `null` for the rest. `0` and `false` are still sent. A batched join whose rows have no value at all sends no request either. Matching behavior and the decision to send an HTTP request are separate concerns.
 - `at` keeps the values `0`, `false` and `""`. A missing path gives `null`.
 - With a nested parent field path, every kind of include (batched, `each` and `params`) writes its result next to the matched field: `on: "user.id"` fills `row.user.<model>`.
+- When an include or branch writes to an existing field, its result replaces the entire previous value. Fields omitted by `selects` or `excludes` do not carry over from the old value.
 - A branch that uses `each` or `params` returns one entry per request, in input order. A failed request appears as an `{ error }` entry.
 
 ### Response shaping and matching

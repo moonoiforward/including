@@ -10,6 +10,30 @@ const model = (name, options = {}) => ({
   ...options,
 });
 
+test("projected includes replace the entire destination only on matched paths", async (t) => {
+  const old = { id: 77, note: "old", nested: { private: true } };
+  const rows = [
+    { owner: { id: 1, profile: old, profileExtra: "keep" } },
+    { owner: { profile: old } },
+  ];
+  const fresh = { id: 1, name: "new", note: "hidden" };
+  t.mock.method(HttpClient.prototype, "request", async (url) => url.endsWith("/batch") ? [fresh] : fresh);
+  for (const options of [
+    { url: "https://example.test/batch", on: "owner.id", local: "id", foreign: "id" },
+    { on: "owner.id", each: true, foreign: "id" },
+    { params: ["owner.id"] },
+  ]) {
+    const result = await combining(rows, {
+      includes: [model("profile", { ...options, selects: ["name"] })],
+    });
+    assert.deepEqual(result, [
+      { owner: { id: 1, profile: { name: "new" }, profileExtra: "keep" } },
+      { owner: { profile: old } },
+    ]);
+    assert.equal(rows[0].owner.profile.note, "old");
+  }
+});
+
 test("batch join sends falsy IDs and skips rows without the matching field", async (t) => {
   const zero = { id: "0", name: "zero" };
   const disabled = { id: false };

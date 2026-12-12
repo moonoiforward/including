@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here.
 
+## Unreleased
+
+### Deprecated
+
+- `Include.buildIncludeQueryList()`, `Include.buildIncludeQueryEach()` and `Include.buildIncludeQueryEachByParams()` remain callable. Use plain `IncludeInterface` objects for new code.
+
 ## 0.0.27
 
 - Lowered the minimum Node.js runtime version to 16.20.2.
