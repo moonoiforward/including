@@ -19,6 +19,15 @@ npm install including
 
 **Upgrading from 0.0.27?** Review the [0.1.0 migration guide](#upgrade-010) for configuration checks and changes to response data.
 
+## Example data sources
+
+The examples and local test scenarios use public placeholder APIs for demonstration and testing.
+
+- [JSONPlaceholder](https://jsonplaceholder.typicode.com/) is licensed under the [MIT License](https://github.com/typicode/jsonplaceholder/blob/master/LICENSE).
+- [DummyJSON](https://dummyjson.com/) is licensed under the [MIT License](https://github.com/Ovi/DummyJSON/blob/master/LICENSE).
+
+These are third-party services. They are not affiliated with or endorsed by Moonoi Forward Company Limited. Their availability, response data and API behavior are controlled by their respective owners. Do not use these public placeholder APIs as production dependencies.
+
 [ภาษาไทย](#thai) · [Why including?](#why-including) · [Quick start](#quick-start) · [AI-assisted refactoring](#ai-assisted-legacy-code-refactoring) · [Join modes](#choose-a-join-mode) · [Nested example](#deeply-nested-example-a-cart-page-from-dummyjson) · [Microservices BFF](#microservices-example-a-bff-over-internal-services) · [Express.js](#expressjs-example) · [NestJS](#nestjs-example) · [Production](#production-considerations) · [API reference](#api-reference)
 
 <a id="thai"></a>
