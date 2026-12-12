@@ -2,15 +2,21 @@
 
 All notable changes to this project are documented here.
 
-## Unreleased
+## 0.1.0
 
-### Changed
+### Breaking changes
 
-- Duplicate model names in a top-level list or among one parent's includes and branches now raise `IncludingConfigError` before any requests start.
+- Both `including()` and `combining()` reject invalid configurations with `IncludingConfigError` before sending any requests. Use unique model names in the top-level list and across each parent's includes and branches. Choose either `selects` or `excludes` per entry.
+- An include or branch that writes to an existing field replaces the entire previous value. Use a different model name if you need to keep the original data.
+
+### Security
+
+- Fixed all three static `Include` query builders so `headerIs` values stay in headers. Earlier versions could send credentials in query strings and request bodies. If you passed credentials through these builders, review request logs for exposure.
+- Entry headers now override shared headers regardless of capitalization, preventing duplicate `Authorization` values.
 
 ### Fixed
 
-- Preserve unmatched relations and array positions during field projection.
+- Keep unmatched relations as `null` and preserve array positions during field projection. Rows with no remaining fields become `{}`.
 - Distinguish nested join paths such as `owner.id` from field names such as `owner-id`.
 - Preserve explicit fallback values of `false`, `0` and `""`.
 - Classify response body timeouts as `timeout` with code `ETIMEDOUT`.

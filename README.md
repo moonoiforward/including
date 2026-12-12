@@ -17,6 +17,8 @@ It is also useful for **AI-assisted legacy code refactoring**: replace repetitiv
 npm install including
 ```
 
+**Upgrading from 0.0.27?** Review the [0.1.0 migration guide](#upgrade-010) for configuration checks and changes to response data.
+
 [ภาษาไทย](#thai) · [Why including?](#why-including) · [Quick start](#quick-start) · [AI-assisted refactoring](#ai-assisted-legacy-code-refactoring) · [Join modes](#choose-a-join-mode) · [Nested example](#deeply-nested-example-a-cart-page-from-dummyjson) · [Microservices BFF](#microservices-example-a-bff-over-internal-services) · [Express.js](#expressjs-example) · [NestJS](#nestjs-example) · [Production](#production-considerations) · [API reference](#api-reference)
 
 <a id="thai"></a>
@@ -87,6 +89,14 @@ getPost(1).then((post) => console.log(post.author));
 - [BFF รวม microservice 4 ตัว](#microservices-example-a-bff-over-internal-services): request เดียวจากแอปกลายเป็น 15 request ภายใน พร้อม diagram และโค้ดที่รันได้จริงใน `examples/microservices-bff`
 - [Express.js](#expressjs-example) และ [NestJS](#nestjs-example): การแปลงข้อผิดพลาดเป็น HTTP response และการยกเลิก request
 - [ปรับโค้ดเก่าโดยใช้ AI ช่วย](#ai-assisted-legacy-code-refactoring): ตัวอย่างก่อนและหลัง ขั้นตอน และ prompt สำหรับ AI coding agent
+
+### อัปเกรดจาก 0.0.27 เป็น 0.1.0
+
+- ตั้งชื่อ `model` ใน `list` ให้ไม่ซ้ำกัน และตรวจชื่อใน `includes` กับ `branches` ของแต่ละ parent รวมกันด้วย
+- เลือกใช้ `selects` หรือ `excludes` อย่างใดอย่างหนึ่งต่อรายการ หากใช้พร้อมกันหรือตั้งชื่อซ้ำ ระบบจะส่ง `IncludingConfigError` ก่อนเริ่ม HTTP request
+- เมื่อเขียนทับ field เดิม ข้อมูลใหม่จะแทนที่ค่าทั้งหมด หากต้องการเก็บค่าเดิมให้ใช้ชื่อ `model` ใหม่
+- หลังเลือก field แถวที่ไม่มี field เหลือจะเป็น `{}` และยังอยู่ตำแหน่งเดิม ส่วนข้อมูลที่ Join ไม่พบจะยังเป็น `null`
+- หากเคยส่ง token ผ่าน `headerIs` ของ [Builder ทั้งสามตัว](#migrating-from-deprecated-include-builders) ให้ตรวจ log ของระบบเดิม เพราะ token อาจเคยติดไปกับ URL หรือ body
 
 ### ข้อควรรู้ก่อนใช้งานจริง
 
@@ -1442,13 +1452,33 @@ npm test
 npm pack --dry-run
 ```
 
-`npm test` builds the package and runs the core tests and the local DummyJSON fixture suite. `npm run test:dummyjson:online` and `npm run test:jsonplaceholder` exercise public APIs. The `prepare` script builds `dist/`, which ships in the npm tarball. See the [package checks](.github/workflows/ci.yml) for the install smoke test.
+`npm test` builds the package and runs the core tests and the local DummyJSON fixture suite. `npm run test:dummyjson:online` and `npm run test:jsonplaceholder` exercise public APIs. The `prepare` script builds `dist/`, which ships in the npm tarball.
 
 When changing join behavior, add tests for nested paths, batching, empty input, response projection, partial failures, timeout and cancellation. Public API tests complement local fixtures but should not be the only evidence of deterministic behavior.
 
-### Upgrading an existing application
+<a id="upgrade-010"></a>
 
-Pin the intended release during migration, check the behavior changes listed in [reports/main-vs-feature-improve-2026.md](reports/main-vs-feature-improve-2026.md), run the application's existing tests and compare response contracts before rolling out the new version. If the previous application used custom orchestration, follow the [refactoring workflow](#refactoring-workflow).
+## Upgrading from 0.0.27 to 0.1.0
+
+```sh
+npm install --save-exact including@0.1.0
+```
+
+Check these configurations before deploying. Both `including()` and `combining()` reject the entire call with `IncludingConfigError` before sending HTTP requests if either rule is violated.
+
+1. Give each top-level entry a unique `model`. Under each parent, check `includes` and `branches` together. Different parents can reuse a name.
+2. Choose one field filter per entry. For example, replace `selects: ["id", "name"], excludes: ["name"]` with `selects: ["id"]`.
+
+Compare your application's responses against existing fixtures before rollout.
+
+| Case | Expected in 0.1.0 |
+| --- | --- |
+| An include writes to an existing `profile` | The new value replaces all of `profile`. Choose a separate model name to keep both values. |
+| Projecting `name` from `[{"name":"A"},{"id":2},{"name":"C"}]` | The result is `[{"name":"A"},{},{"name":"C"}]`. Missing relations stay `null`. |
+| A lookup fails with a configured default | Explicit `false`, `0` and `""` survive. A timeout while reading the body reports `timeout` and `ETIMEDOUT`. |
+| Entry and shared headers differ only in case | The entry value wins. In `buildHeaders()`, the last spelling of a repeated name wins. |
+
+The [three deprecated builders](#migrating-from-deprecated-include-builders) still work. Earlier versions could copy `headerIs` into the URL and body. If you passed credentials this way, review historical request logs and rotate any exposed credentials.
 
 For the package itself, report reproducible issues with the installed version, a minimal config, representative sanitized upstream data and expected versus actual output. Never include real credentials or sensitive records.
 
