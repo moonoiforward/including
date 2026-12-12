@@ -107,39 +107,42 @@ function dev() {
             JSON_PLACE_HOLDER: "https://jsonplaceholder.typicode.com",
             MAIN_SERVICE_URL: "https://kbs-dev.cnes.co.th/gateway/no-auth-main-service",
             CMS_SERVICE_URL: "https://kbs-dev.cnes.co.th/gateway/no-auth-cms-service",
-            MASTER_SERVICE_URL: "https://kbs-dev.cnes.co.th/gateway/masters",
         },
         headers: {
             "x-consumer-id": 1,
         },
         list: [
             {
-                url: `CMS_SERVICE_URL/data-customer-requests/668cc0c96f5fac9a249d643c`,
-                model: "data_customer_requests",
+                url: `CMS_SERVICE_URL/data-labor-registers`,
+                query: {},
+                model: "data_labor_registers",
                 at: "data",
                 method: "GET",
                 includes: [
                     {
-                        url: "MASTER_SERVICE_URL/banks/by/bankCode/$1",
-                        model: "includeNewBank",
-                        params: ["newData.bankCode"],
+                        url: "CMS_SERVICE_URL/data-contractors",
+                        model: "includeContractors",
+                        on: "list.contractorId",
                         method: "GET",
-                        at: "data",
-                    },
-                    {
-                        url: "MASTER_SERVICE_URL/bankBranches/where/bankCode/bankBranchCode/=/$1/$2",
-                        model: "includeNewBankBranch",
-                        params: ["newData.bankCode", "newData.bankBranchCode"],
-                        query: { mode: "one" },
-                        method: "GET",
-                        at: "data",
+                        at: "data.list",
+                        local: "quotaNumber",
+                        foreign: "filter[quotaNumber]",
+                        includes: [
+                            {
+                                url: `CMS_SERVICE_URL/customers/$1`,
+                                params: ["customerCode"],
+                                model: "includeCustomers",
+                                at: "data",
+                                method: "GET",
+                            },
+                        ],
                     },
                 ],
             },
         ],
     })
         .then((data) => {
-        console.log(JSON.stringify(data));
+        // console.log(JSON.stringify(data));
     })
         .catch((e) => {
         console.log(e);
