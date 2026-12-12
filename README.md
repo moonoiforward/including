@@ -1345,6 +1345,7 @@ Each entry, at any depth, must have a `model`, a `url` and a `method`. These com
 
 | Problem | Why |
 | --- | --- |
+| `selects` together with `excludes` | Choose one field filter per entry to avoid returning unintended fields. |
 | `params` together with `on` | `params` sends one request per row with the values in the URL. `on` is not used. |
 | `params` together with `each` | `params` already sends one request per row. |
 | `each` without `on` | `each` sends the `on` value with each request. |

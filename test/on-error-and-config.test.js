@@ -96,6 +96,23 @@ describe("config checks", () => {
     return error.issues.map(({ path, message }) => `${path}: ${message}`);
   };
 
+  test("conflicting field projections are rejected at every depth before HTTP", async (t) => {
+    const request = t.mock.method(HttpClient.prototype, "request", async () => ({}));
+    const conflict = model("user", { selects: ["name"], excludes: ["private"] });
+    const message = "use either `selects` or `excludes`, not both";
+    assert.deepEqual(await issuesOf(including({ list: [
+      conflict, model("root", { includes: [conflict], branches: [conflict] }),
+    ] })), [
+      "list[0]: " + message,
+      "list[1].includes[0]: " + message,
+      "list[1].branches[0]: " + message,
+    ]);
+    assert.deepEqual(await issuesOf(combining({ id: 1 }, { includes: [conflict] })), [
+      "includes[0]: " + message,
+    ]);
+    assert.equal(request.mock.callCount(), 0);
+  });
+
   test("every problem is listed with its path, and nothing is sent", async (t) => {
     const request = t.mock.method(HttpClient.prototype, "request", async () => ({}));
     const issues = await issuesOf(including({

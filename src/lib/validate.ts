@@ -43,6 +43,9 @@ function checkEntry(entry: unknown, path: string, issues: IncludingConfigIssue[]
   if (!isText(entry.url)) fail("`url` must be a non-empty string");
   if (!isText(entry.method)) fail("`method` must be a non-empty string, such as \"GET\"");
   if (given(entry.on) && !isText(entry.on)) fail("`on` must be a non-empty string");
+  if (given(entry.selects) && given(entry.excludes)) {
+    fail("use either `selects` or `excludes`, not both");
+  }
 
   const each = entry.each === true || (!given(entry.each) && entry.many === true);
   const hasParams = given(entry.params);

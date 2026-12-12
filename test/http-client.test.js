@@ -10,7 +10,7 @@ require.cache[fetchPath].exports = Object.assign(
   (url, options) => respond(url, new Request(url, options)),
   fetch
 );
-const { combining, including } = require("..");
+const { combining, including, Include } = require("..");
 const { Session } = require("../dist/models/Session");
 const { promises: fs } = require("node:fs");
 require.cache[fetchPath].exports = fetch;
@@ -20,6 +20,30 @@ const model = (name, options) => ({
   method: "GET",
   url: `https://example.test/${name}`,
   ...options,
+});
+
+test("include builders keep authorization out of the URL and body", async () => {
+  for (const build of [Include.buildIncludeQueryList, Include.buildIncludeQueryEach, Include.buildIncludeQueryEachByParams]) {
+    const child = build({
+      modelName: "child", methodIs: "POST", requestTo: "https://example.test/child",
+      headerIs: { Authorization: "Bearer builder-secret" },
+      queryIs: { page: 2 }, bodyIs: { active: true },
+      valueFrom: "id", paramsFrom: ["id"], sendName: "id", mappingBy: "id",
+    });
+    const requests = [];
+    respond = async (_, request) => {
+      requests.push(request);
+      return new Response("[]");
+    };
+    await combining({ id: 1 }, { includes: [child] });
+    assert.equal(requests.length, 1, build.name);
+    const [request] = requests;
+    assert.equal(request.headers.get("authorization"), "Bearer builder-secret", build.name);
+    assert.equal(request.url, "https://example.test/child?page=2", build.name);
+    const body = await request.json();
+    assert.equal(body.active, true);
+    assert.doesNotMatch(JSON.stringify(body), /builder-secret/);
+  }
 });
 
 test("a pre-aborted call rejects with its reason before sending HTTP", async () => {

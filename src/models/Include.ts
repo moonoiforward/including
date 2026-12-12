@@ -339,9 +339,9 @@ export class Include implements IncludeInterface {
       url: params.requestTo,
       method: params.methodIs,
       model: params.modelName,
-      header: params.headerIs,
-      query: params.headerIs,
-      body: params.headerIs,
+      headers: params.headerIs,
+      query: params.queryIs,
+      body: params.bodyIs,
       at: params.dataAt,
       on: params.valueFrom, // Main Key
       foreign: params.sendName, // Main Key
@@ -360,9 +360,9 @@ export class Include implements IncludeInterface {
       url: params.requestTo,
       method: params.methodIs,
       model: params.modelName,
-      header: params.headerIs,
-      query: params.headerIs,
-      body: params.headerIs,
+      headers: params.headerIs,
+      query: params.queryIs,
+      body: params.bodyIs,
       at: params.dataAt,
       params: params.paramsFrom, // Main Key
       foreign: params.sendName,
@@ -379,9 +379,9 @@ export class Include implements IncludeInterface {
       url: params.requestTo,
       method: params.methodIs,
       model: params.modelName,
-      header: params.headerIs,
-      query: params.headerIs,
-      body: params.headerIs,
+      headers: params.headerIs,
+      query: params.queryIs,
+      body: params.bodyIs,
       at: params.dataAt,
       on: params.valueFrom, // Main Key
       foreign: params.sendName, // Main Key
