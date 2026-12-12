@@ -1,0 +1,191 @@
+const assert = require("node:assert/strict");
+const { test } = require("node:test");
+const fetchPath = require.resolve("node-fetch");
+const fetch = require(fetchPath);
+const { Request, Response } = fetch;
+
+// Exercise the package entry and build real node-fetch Request objects offline.
+let respond;
+require.cache[fetchPath].exports = Object.assign(
+  (url, options) => respond(url, new Request(url, options)),
+  fetch
+);
+const { combining, including } = require("..");
+const { Session } = require("../dist/models/Session");
+const { promises: fs } = require("node:fs");
+require.cache[fetchPath].exports = fetch;
+
+const model = (name, options) => ({
+  model: name,
+  method: "GET",
+  url: `https://example.test/${name}`,
+  ...options,
+});
+
+test("a pre-aborted call rejects with its reason before sending HTTP", async () => {
+  const before = Object.keys(Session.data);
+  const reason = new Error("client disconnected");
+  const controller = new AbortController();
+  controller.abort(reason);
+  let calls = 0;
+  respond = async () => { calls++; return new Response("{}"); };
+
+  await assert.rejects(including({ list: [model("root")], signal: controller.signal }), (error) => error === reason);
+  await assert.rejects(combining({}, { includes: [model("child")], signal: controller.signal }), (error) => error === reason);
+  assert.equal(calls, 0);
+  assert.deepEqual(Object.keys(Session.data), before);
+});
+
+test("aborting a call cancels both root and nested HTTP and suppresses onError", { timeout: 1500 }, async (t) => {
+  const before = Object.keys(Session.data);
+  const controller = new AbortController();
+  const reason = new Error("client disconnected");
+  const onError = t.mock.fn();
+  const pending = new Map();
+  let childStarted;
+  const ready = new Promise((resolve) => { childStarted = resolve; });
+  respond = (url, request) => {
+    const path = new URL(url).pathname;
+    if (path === "/root") return Promise.resolve(new Response('{"id":1}'));
+    pending.set(path, request.signal);
+    if (path === "/child") childStarted();
+    return new Promise((_, reject) => {
+      request.signal?.addEventListener("abort", () => reject(request.signal.reason), { once: true });
+    });
+  };
+
+  const operation = including({ signal: controller.signal, onError, list: [
+    model("root", { includes: [model("child", { on: "id", each: true, default: "fallback" })] }),
+    model("peer"),
+  ] });
+  const rejection = assert.rejects(operation, (error) => error === reason);
+  await ready;
+  controller.abort(reason);
+  await rejection;
+
+  assert.equal(pending.get("/child")?.aborted, true);
+  assert.equal(pending.get("/peer")?.aborted, true);
+  assert.equal(onError.mock.callCount(), 0);
+  assert.deepEqual(Object.keys(Session.data), before);
+});
+
+test("cancelling during onSuccess prevents starting a descendant request", async () => {
+  const controller = new AbortController();
+  const paths = [];
+  respond = async (url) => {
+    paths.push(new URL(url).pathname);
+    return new Response('{"id":1}');
+  };
+  const operation = combining({ id: 1 }, { signal: controller.signal, includes: [
+    model("child", { on: "id", each: true, onSuccess: () => controller.abort(), includes: [
+      model("descendant", { on: "id", each: true }),
+    ] }),
+  ] });
+
+  await assert.rejects(operation, { name: "AbortError" });
+  assert.deepEqual(paths, ["/child"]);
+});
+
+test("writes no log files", async (t) => {
+  const mkdir = t.mock.method(fs, "mkdir", async () => {});
+  const write = t.mock.method(fs, "writeFile", async () => {});
+  respond = async () => new Response('{"ok":true}', { status: 200 });
+  await including({ list: [model("root", { headers: { Authorization: "secret" } })] });
+  assert.equal(mkdir.mock.callCount(), 0);
+  assert.equal(write.mock.callCount(), 0);
+});
+
+test("accepts 202, 204 and 205, distinguishes empty responses and preserves text", async () => {
+  const responses = new Map([
+    ["/accepted", new Response('{"accepted":true}', { status: 202 })],
+    ["/noContent", new Response(null, { status: 204 })],
+    ["/reset", new Response(null, { status: 205 })],
+    ["/empty", new Response("", { status: 200 })],
+    ["/text", new Response("plain text", { status: 200 })],
+    ["/jsonString", new Response('""', { status: 200 })],
+  ]);
+  respond = (url) => Promise.resolve(responses.get(new URL(url).pathname));
+  const result = await including({
+    list: [...responses.keys()].map((pathname) => model(pathname.slice(1))),
+  });
+  assert.deepEqual(result, {
+    accepted: { accepted: true }, noContent: null, reset: null, empty: null,
+    text: "plain text", jsonString: "",
+  });
+});
+
+test("retains HTTP error status and body for non-2xx responses", async () => {
+  const responses = new Map([
+    ["/missing", new Response("not found", { status: 404 })],
+    ["/notModified", new Response(null, { status: 304 })],
+  ]);
+  respond = (url) => Promise.resolve(responses.get(new URL(url).pathname));
+  assert.deepEqual(await including({ list: [model("missing"), model("notModified")] }), {
+    missing: { isError: true, error: { kind: "http", status: 404, message: "HTTP 404", error: "not found" } },
+    notModified: { isError: true, error: { kind: "http", status: 304, message: "HTTP 304", error: "" } },
+  });
+});
+
+test("serializes object and array bodies and preserves caller headers and raw payloads", async () => {
+  const payloads = new Map();
+  respond = async (url, request) => {
+    payloads.set(new URL(url).pathname, [request.headers.get("content-type"), await request.text()]);
+    return new Response(null, { status: 204 });
+  };
+  const headers = { "Content-Type": "application/vnd.example+json" };
+  const body = { count: 0, enabled: false };
+  await including({ list: [
+    model("object", { method: "POST", body }),
+    model("array", { method: "POST", body: [1, 2], headers }),
+    model("text", { method: "POST", body: "raw text" }),
+    model("buffer", { method: "POST", body: Buffer.from("raw bytes") }),
+    model("form", { method: "POST", body: new URLSearchParams({ tag: "a b" }) }),
+  ] });
+  assert.deepEqual(payloads.get("/object"), ["application/json", '{"count":0,"enabled":false}']);
+  assert.deepEqual(payloads.get("/array"), ["application/vnd.example+json", "[1,2]"]);
+  assert.equal(payloads.get("/text")[1], "raw text");
+  assert.equal(payloads.get("/buffer")[1], "raw bytes");
+  assert.equal(payloads.get("/form")[1], "tag=a+b");
+  assert.deepEqual(headers, { "Content-Type": "application/vnd.example+json" });
+  assert.deepEqual(body, { count: 0, enabled: false });
+});
+
+test("appends encoded query parameters before a fragment without changing existing query", async () => {
+  respond = (url) => Promise.resolve(new Response(JSON.stringify(url)));
+  const list = [
+    model("existing", { url: "https://example.test/items?sort=name%20asc#top", query: { id: [1, 2], term: "a#b&c" } }),
+    model("trailing", { url: "https://example.test/items?", query: { id: 1 } }),
+    model("ampersand", { url: "https://example.test/items?x=1&", query: { id: 1 } }),
+    model("empty", { url: "https://example.test/items#top", query: {} }),
+  ];
+  assert.deepEqual(await including({ list }), {
+    existing: "https://example.test/items?sort=name%20asc&id[]=1&id[]=2&term=a%23b%26c#top",
+    trailing: "https://example.test/items?id=1",
+    ampersand: "https://example.test/items?x=1&id=1",
+    empty: "https://example.test/items#top",
+  });
+});
+
+test("a no-content include maps to null without traversing selectors or nested includes", async () => {
+  const calls = [];
+  let payload;
+  respond = async (url, request) => {
+    const path = new URL(url).pathname;
+    calls.push(path);
+    if (path === "/root") return new Response('{"id":1}');
+    payload = await request.json();
+    return new Response(null, { status: 204 });
+  };
+  const result = await including({ list: [
+    model("root", { includes: [
+      model("child", {
+        method: "POST", on: "id", foreign: "parentId", body: { enabled: true },
+        each: true, at: "data.items", selects: ["name"], includes: [model("nested")],
+        default: "fallback",
+      }),
+    ] }),
+  ] });
+  assert.deepEqual(result, { root: { id: 1, child: null } });
+  assert.deepEqual(payload, { enabled: true, parentId: 1 });
+  assert.deepEqual(calls, ["/root", "/child"]);
+});

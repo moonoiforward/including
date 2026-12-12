@@ -1,0 +1,193 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 1220" width="1160" height="1220" role="img" aria-labelledby="title desc">
+  <title id="title">Life cycle of an including() call</title>
+  <desc id="desc">The main flow sends each top-level request, unwraps the response and runs its children. Each child (include or branch) builds its request, sends one request per row or one batched request, unwraps the response, runs its own children with the same flow, applies selects and excludes, and is merged into its parent. Failed requests become an error result, a default value or an error entry.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#4B5563"/>
+    </marker>
+    <marker id="arrow-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#B42318"/>
+    </marker>
+    <style>
+      text { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #111827; }
+      .title { font-size: 24px; font-weight: 700; }
+      .subtitle { font-size: 14px; fill: #4B5563; }
+      .head { font-size: 15px; font-weight: 700; }
+      .label { font-size: 14px; font-weight: 600; text-anchor: middle; }
+      .note { font-size: 12.5px; fill: #374151; text-anchor: middle; }
+      .edge { font-size: 12.5px; font-weight: 600; fill: #4B5563; }
+      .code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+      .pill-text { font-size: 15px; font-weight: 700; fill: #FFFFFF; text-anchor: middle; }
+      .err { fill: #B42318; }
+      .main { fill: #EEF4FF; stroke: #3B6FD8; stroke-width: 1.5; }
+      .child { fill: #EAF7EF; stroke: #2E8B57; stroke-width: 1.5; }
+      .decide { fill: #FFF8E6; stroke: #C98A00; stroke-width: 1.5; }
+      .fail { fill: #FDECEC; stroke: #B42318; stroke-width: 1.5; }
+      .pill { fill: #3B6FD8; }
+      .line { stroke: #4B5563; stroke-width: 1.6; fill: none; }
+      .line-red { stroke: #B42318; stroke-width: 1.6; fill: none; stroke-dasharray: 6 4; }
+      .loop { stroke: #2E8B57; stroke-width: 1.6; fill: none; stroke-dasharray: 6 4; }
+    </style>
+  </defs>
+
+  <rect width="1160" height="1220" fill="#FFFFFF"/>
+
+  <text x="40" y="44" class="title">Life cycle of an <tspan class="code">including()</tspan> call</text>
+  <text x="40" y="70" class="subtitle">Children can have their own includes and branches, so the green flow repeats one level deeper for each of them.</text>
+
+  <!-- ===== Main flow (left) ===== -->
+  <text x="400" y="118" class="head" text-anchor="middle" fill="#3B6FD8">One call</text>
+
+  <rect x="290" y="130" width="220" height="44" rx="22" class="pill"/>
+  <text x="400" y="157" class="pill-text"><tspan class="code">including(config)</tspan></text>
+  <line x1="400" y1="174" x2="400" y2="198" class="line" marker-end="url(#arrow)"/>
+
+  <rect x="240" y="200" width="320" height="58" rx="8" class="main"/>
+  <text x="400" y="224" class="label">Start a session</text>
+  <text x="400" y="245" class="note">shared <tspan class="code">headers</tspan>, <tspan class="code">replaces</tspan> and <tspan class="code">timeout</tspan></text>
+  <line x1="400" y1="258" x2="400" y2="282" class="line" marker-end="url(#arrow)"/>
+
+  <rect x="240" y="284" width="320" height="58" rx="8" class="main"/>
+  <text x="400" y="308" class="label">For each entry in <tspan class="code">list</tspan></text>
+  <text x="400" y="329" class="note">all entries run in parallel</text>
+  <line x1="400" y1="342" x2="400" y2="366" class="line" marker-end="url(#arrow)"/>
+
+  <rect x="240" y="368" width="320" height="58" rx="8" class="main"/>
+  <text x="400" y="392" class="label">Send the HTTP request</text>
+  <text x="400" y="413" class="note">URL <tspan class="code">replaces</tspan>, <tspan class="code">query</tspan> string, JSON <tspan class="code">body</tspan></text>
+  <line x1="400" y1="426" x2="400" y2="448" class="line" marker-end="url(#arrow)"/>
+
+  <polygon points="400,450 475,490 400,530 325,490" class="decide"/>
+  <text x="400" y="495" class="label">2xx response?</text>
+
+  <!-- failure path -->
+  <line x1="325" y1="490" x2="212" y2="490" class="line-red" marker-end="url(#arrow-red)"/>
+  <text x="270" y="481" class="edge err" text-anchor="middle">No</text>
+  <rect x="30" y="458" width="180" height="64" rx="8" class="fail"/>
+  <text x="120" y="484" class="label err"><tspan class="code">{ isError, error }</tspan></text>
+  <text x="120" y="505" class="note"><tspan class="code">onDone(error, null)</tspan></text>
+  <polyline points="120,522 120,1090 238,1090" class="line-red" marker-end="url(#arrow-red)"/>
+
+  <line x1="400" y1="530" x2="400" y2="556" class="line" marker-end="url(#arrow)"/>
+  <text x="412" y="548" class="edge">Yes</text>
+
+  <rect x="240" y="558" width="320" height="44" rx="8" class="main"/>
+  <text x="400" y="585" class="label"><tspan class="code">onSuccess(null, request, data)</tspan></text>
+  <line x1="400" y1="602" x2="400" y2="626" class="line" marker-end="url(#arrow)"/>
+
+  <rect x="240" y="628" width="320" height="58" rx="8" class="main"/>
+  <text x="400" y="652" class="label">Wrap with <tspan class="code">frame</tspan>, then read <tspan class="code">at</tspan></text>
+  <text x="400" y="673" class="note">an array with branches is wrapped as <tspan class="code">{ data }</tspan></text>
+  <line x1="400" y1="686" x2="400" y2="710" class="line" marker-end="url(#arrow)"/>
+
+  <rect x="240" y="712" width="320" height="44" rx="8" class="main"/>
+  <text x="400" y="739" class="label">Save <tspan class="code">sessions</tspan> values</text>
+  <line x1="400" y1="756" x2="400" y2="780" class="line" marker-end="url(#arrow)"/>
+
+  <rect x="240" y="782" width="320" height="58" rx="8" class="main" stroke-width="2.5"/>
+  <text x="400" y="806" class="label">Run the children</text>
+  <text x="400" y="827" class="note"><tspan class="code">includes</tspan> and <tspan class="code">branches</tspan>, in parallel</text>
+  <line x1="400" y1="840" x2="400" y2="864" class="line" marker-end="url(#arrow)"/>
+
+  <rect x="240" y="866" width="320" height="44" rx="8" class="main"/>
+  <text x="400" y="893" class="label">Apply <tspan class="code">selects</tspan> / <tspan class="code">excludes</tspan></text>
+  <line x1="400" y1="910" x2="400" y2="934" class="line" marker-end="url(#arrow)"/>
+
+  <rect x="240" y="936" width="320" height="44" rx="8" class="main"/>
+  <text x="400" y="963" class="label"><tspan class="code">onDone(null, result)</tspan></text>
+  <line x1="400" y1="980" x2="400" y2="1058" class="line" marker-end="url(#arrow)"/>
+
+  <rect x="240" y="1060" width="320" height="58" rx="8" class="main"/>
+  <text x="400" y="1084" class="label">Collect results by <tspan class="code">model</tspan></text>
+  <text x="400" y="1105" class="note">clear the session when every request has finished</text>
+  <line x1="400" y1="1118" x2="400" y2="1142" class="line" marker-end="url(#arrow)"/>
+
+  <rect x="270" y="1144" width="260" height="44" rx="22" class="pill"/>
+  <text x="400" y="1171" class="pill-text"><tspan class="code">{ [model]: result }</tspan></text>
+
+  <!-- links between the two flows -->
+  <polyline points="560,800 650,800 650,235 698,235" class="line" marker-end="url(#arrow)"/>
+  <text x="658" y="520" class="edge" transform="rotate(-90 658 520)" text-anchor="middle">for each child</text>
+  <polyline points="785,1126 785,1170 975,1170 975,1126" class="line"/>
+  <polyline points="880,1170 620,1170 620,826 562,826" class="line" marker-end="url(#arrow)"/>
+  <text x="612" y="1000" class="edge" transform="rotate(-90 612 1000)" text-anchor="middle">merged into the parent</text>
+
+  <!-- ===== Child flow (right) ===== -->
+  <rect x="680" y="128" width="450" height="1018" rx="14" fill="none" stroke="#2E8B57" stroke-width="1.2" stroke-dasharray="4 4"/>
+  <text x="905" y="118" class="head" text-anchor="middle" fill="#2E8B57">Each child: an include or a branch</text>
+
+  <rect x="700" y="206" width="360" height="58" rx="8" class="child"/>
+  <text x="880" y="230" class="label">Run the build hooks</text>
+  <text x="880" y="251" class="note"><tspan class="code">buildQuery</tspan>, <tspan class="code">buildBody</tspan>, <tspan class="code">buildHeaders</tspan>(parent data)</text>
+  <line x1="880" y1="264" x2="880" y2="288" class="line" marker-end="url(#arrow)"/>
+
+  <rect x="700" y="290" width="360" height="58" rx="8" class="child"/>
+  <text x="880" y="314" class="label">Read the join values from parent rows</text>
+  <text x="880" y="335" class="note">the <tspan class="code">on</tspan> field, or the <tspan class="code">params</tspan> fields for <tspan class="code">$1</tspan>, <tspan class="code">$2</tspan> …</text>
+  <line x1="880" y1="348" x2="880" y2="370" class="line" marker-end="url(#arrow)"/>
+
+  <polygon points="880,372 965,410 880,448 795,410" class="decide"/>
+  <text x="880" y="415" class="label"><tspan class="code">each</tspan> or <tspan class="code">params</tspan>?</text>
+
+  <polyline points="795,410 785,410 785,478" class="line" marker-end="url(#arrow)"/>
+  <text x="770" y="402" class="edge" text-anchor="end">Yes</text>
+  <polyline points="965,410 975,410 975,478" class="line" marker-end="url(#arrow)"/>
+  <text x="990" y="402" class="edge">No</text>
+
+  <rect x="700" y="480" width="170" height="76" rx="8" class="child"/>
+  <text x="785" y="503" class="label">One request per row</text>
+  <text x="785" y="524" class="note">value in <tspan class="code">$1</tspan>, or in the</text>
+  <text x="785" y="543" class="note">query under <tspan class="code">foreign</tspan></text>
+
+  <rect x="890" y="480" width="170" height="76" rx="8" class="child"/>
+  <text x="975" y="503" class="label">One batched request</text>
+  <text x="975" y="524" class="note">all values under <tspan class="code">foreign</tspan></text>
+  <text x="975" y="543" class="note"><tspan class="code">delimiter</tspan>, <tspan class="code">duplicate</tspan></text>
+
+  <polyline points="785,556 785,570 880,570" class="line"/>
+  <polyline points="975,556 975,570 880,570 880,582" class="line" marker-end="url(#arrow)"/>
+
+  <rect x="700" y="584" width="360" height="58" rx="8" class="child"/>
+  <text x="880" y="608" class="label">Send the HTTP request(s)</text>
+  <text x="880" y="629" class="note err">on failure: an include gets <tspan class="code">default</tspan>, a branch gets <tspan class="code">{ error }</tspan></text>
+  <line x1="880" y1="642" x2="880" y2="668" class="line" marker-end="url(#arrow)"/>
+
+  <rect x="700" y="670" width="360" height="58" rx="8" class="child"/>
+  <text x="880" y="694" class="label">Wrap with <tspan class="code">frame</tspan>, then read <tspan class="code">at</tspan></text>
+  <text x="880" y="715" class="note"><tspan class="code">whole</tspan> keeps the full response</text>
+  <line x1="880" y1="728" x2="880" y2="758" class="line" marker-end="url(#arrow)"/>
+
+  <polygon points="880,760 965,800 880,840 795,800" class="decide"/>
+  <text x="880" y="796" class="label">Has its own</text>
+  <text x="880" y="813" class="label">children?</text>
+
+  <!-- recursion -->
+  <polyline points="965,800 1080,800 1080,235 1062,235" class="loop" marker-end="url(#arrow)"/>
+  <text x="975" y="791" class="edge">Yes</text>
+  <text x="1100" y="520" class="edge" transform="rotate(90 1100 520)" text-anchor="middle" fill="#2E8B57">same flow, one level deeper, then continue</text>
+
+  <line x1="880" y1="840" x2="880" y2="868" class="line" marker-end="url(#arrow)"/>
+  <text x="892" y="859" class="edge">No / done</text>
+
+  <rect x="700" y="870" width="360" height="44" rx="8" class="child"/>
+  <text x="880" y="897" class="label">Apply <tspan class="code">selects</tspan> / <tspan class="code">excludes</tspan></text>
+  <line x1="880" y1="914" x2="880" y2="948" class="line" marker-end="url(#arrow)"/>
+
+  <polygon points="880,950 965,985 880,1020 795,985" class="decide"/>
+  <text x="880" y="990" class="label">Include or branch?</text>
+
+  <polyline points="795,985 785,985 785,1048" class="line" marker-end="url(#arrow)"/>
+  <text x="770" y="977" class="edge" text-anchor="end">Include</text>
+  <polyline points="965,985 975,985 975,1048" class="line" marker-end="url(#arrow)"/>
+  <text x="990" y="977" class="edge">Branch</text>
+
+  <rect x="700" y="1050" width="170" height="76" rx="8" class="child"/>
+  <text x="785" y="1073" class="label">Write into each row</text>
+  <text x="785" y="1094" class="note">under its <tspan class="code">model</tspan>; batched</text>
+  <text x="785" y="1113" class="note">rows match on <tspan class="code">local</tspan></text>
+
+  <rect x="890" y="1050" width="170" height="76" rx="8" class="child"/>
+  <text x="975" y="1073" class="label">Put beside the parent</text>
+  <text x="975" y="1094" class="note">a separate list under</text>
+  <text x="975" y="1113" class="note">its <tspan class="code">model</tspan></text>
+</svg>

@@ -1,0 +1,175 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 950" width="1160" height="950" role="img" aria-labelledby="title desc">
+  <title id="title">including as a BFF for internal microservices</title>
+  <desc id="desc">A web or mobile app sends one request, GET /customers/1/overview, to a BFF that uses including(). The BFF sends 15 internal requests: 6 to master-service, 1 to user-service, 1 to cart-service and 7 to order-service, forwarding the authorization and x-request-id headers, and returns one JSON response. The table shows each result field, the service request that fills it and its join mode: the customer, cart and orders run in parallel; province, cart products and order statuses are batch joins; order items use params with one request per order; shipments use each with one request per order.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#4B5563"/>
+    </marker>
+    <style>
+      text { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #111827; }
+      .title { font-size: 24px; font-weight: 700; }
+      .subtitle { font-size: 14px; fill: #4B5563; }
+      .head { font-size: 15px; font-weight: 700; }
+      .label { font-size: 14px; font-weight: 600; text-anchor: middle; }
+      .small { font-size: 13px; fill: #374151; }
+      .edge { font-size: 12.5px; font-weight: 600; fill: #4B5563; text-anchor: middle; }
+      .colhead { font-size: 12px; font-weight: 700; fill: #6B7280; letter-spacing: 0.04em; }
+      .code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; }
+      .tree { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13.5px; font-weight: 600; }
+      .pill-text { font-size: 15px; font-weight: 700; fill: #FFFFFF; text-anchor: middle; }
+      .badge-text { font-size: 12px; font-weight: 600; text-anchor: middle; }
+      .client { fill: #F9FAFB; stroke: #9CA3AF; stroke-width: 1.5; }
+      .bff { fill: #FFFFFF; stroke: #111827; stroke-width: 2; }
+      .panel { fill: #F9FAFB; stroke: #D1D5DB; stroke-width: 1.2; }
+      .line { stroke: #4B5563; stroke-width: 1.6; fill: none; }
+      .master { fill: #F3EEFF; stroke: #7C3AED; stroke-width: 1.5; }
+      .user { fill: #EEF4FF; stroke: #3B6FD8; stroke-width: 1.5; }
+      .cart { fill: #FFF8E6; stroke: #C98A00; stroke-width: 1.5; }
+      .order { fill: #EAF7EF; stroke: #2E8B57; stroke-width: 1.5; }
+      .t-master { fill: #6D28D9; }
+      .t-user { fill: #2F5BC4; }
+      .t-cart { fill: #9A6A00; }
+      .t-order { fill: #23744A; }
+      .b-top { fill: #E5E7EB; }
+      .b-batch { fill: #DCEBFF; }
+      .b-params { fill: #FDE7D2; }
+      .b-each { fill: #FBE1EF; }
+    </style>
+  </defs>
+
+  <rect width="1160" height="950" fill="#FFFFFF"/>
+
+  <text x="30" y="46" class="title">including as a BFF for internal microservices</text>
+  <text x="30" y="72" class="subtitle">One request from the app. 15 internal requests, in parallel where the data allows. One JSON response.</text>
+
+  <!-- Clients -->
+  <rect x="30" y="150" width="140" height="210" rx="10" class="client"/>
+  <text x="100" y="178" class="label">Clients</text>
+  <rect x="45" y="200" width="110" height="50" rx="8" fill="#FFFFFF" stroke="#9CA3AF"/>
+  <text x="100" y="230" class="label">Web app</text>
+  <rect x="45" y="270" width="110" height="50" rx="8" fill="#FFFFFF" stroke="#9CA3AF"/>
+  <text x="100" y="300" class="label">Mobile app</text>
+
+  <!-- Client <-> BFF -->
+  <path d="M170,232 L376,232" class="line" marker-end="url(#arrow)"/>
+  <text x="273" y="212" class="code" text-anchor="middle">GET /customers/1/overview</text>
+  <text x="273" y="252" class="edge">1 request</text>
+  <path d="M380,300 L174,300" class="line" marker-end="url(#arrow)"/>
+  <text x="273" y="290" class="edge">1 JSON response</text>
+  <text x="273" y="320" class="small" text-anchor="middle">customer, cart, orders</text>
+
+  <!-- BFF -->
+  <rect x="380" y="120" width="290" height="320" rx="12" class="bff"/>
+  <text x="525" y="152" class="label" style="font-size:16px">BFF / API gateway</text>
+  <rect x="435" y="168" width="180" height="40" rx="20" fill="#3B6FD8"/>
+  <text x="525" y="194" class="pill-text">including()</text>
+  <text x="402" y="240" class="small">• <tspan class="code">replaces</tspan>: service names → URLs from env</text>
+  <text x="402" y="268" class="small">• forwards <tspan class="code">authorization</tspan> and</text>
+  <text x="414" y="288" class="small"><tspan class="code">x-request-id</tspan> to every service</text>
+  <text x="402" y="316" class="small">• <tspan class="code">timeout</tspan> 3 s, cancelled by <tspan class="code">AbortSignal</tspan></text>
+  <text x="402" y="344" class="small">• <tspan class="code">onError</tspan> logs a failed service;</text>
+  <text x="414" y="364" class="small">the rest of the screen still renders</text>
+  <text x="402" y="392" class="small">• bad config → <tspan class="code">IncludingConfigError</tspan></text>
+  <text x="414" y="412" class="small">before any request is sent</text>
+
+  <!-- BFF -> services -->
+  <path d="M670,165 L802,165" class="line" marker-end="url(#arrow)"/>
+  <text x="736" y="156" class="edge">6 requests</text>
+  <path d="M670,250 L802,250" class="line" marker-end="url(#arrow)"/>
+  <text x="736" y="241" class="edge">1 request</text>
+  <path d="M670,335 L802,335" class="line" marker-end="url(#arrow)"/>
+  <text x="736" y="326" class="edge">1 request</text>
+  <path d="M670,420 L802,420" class="line" marker-end="url(#arrow)"/>
+  <text x="736" y="411" class="edge">7 requests</text>
+
+  <!-- Services -->
+  <rect x="806" y="130" width="324" height="70" rx="10" class="master"/>
+  <text x="822" y="158" class="head t-master">master-service</text>
+  <text x="822" y="182" class="code">/provinces · /products · /order-statuses</text>
+
+  <rect x="806" y="215" width="324" height="70" rx="10" class="user"/>
+  <text x="822" y="243" class="head t-user">user-service</text>
+  <text x="822" y="267" class="code">/users/:id</text>
+
+  <rect x="806" y="300" width="324" height="70" rx="10" class="cart"/>
+  <text x="822" y="328" class="head t-cart">cart-service</text>
+  <text x="822" y="352" class="code">/carts/by-user/:id</text>
+
+  <rect x="806" y="385" width="324" height="70" rx="10" class="order"/>
+  <text x="822" y="413" class="head t-order">order-service</text>
+  <text x="822" y="437" class="code">/orders · /orders/:id/items · /shipments</text>
+
+  <!-- How the response is built -->
+  <rect x="30" y="490" width="1100" height="400" rx="12" class="panel"/>
+  <text x="54" y="522" class="head">How the response is built (customer 1, 3 orders)</text>
+  <text x="54" y="552" class="colhead">RESULT FIELD</text>
+  <text x="400" y="552" class="colhead">SERVICE AND REQUEST</text>
+  <text x="900" y="552" class="colhead">JOIN MODE · REQUESTS</text>
+  <line x1="54" y1="562" x2="1106" y2="562" stroke="#D1D5DB"/>
+
+  <!-- rows: 36px apart -->
+  <text x="54" y="590" class="tree">customer</text>
+  <circle cx="392" cy="585" r="5" class="t-user"/>
+  <text x="404" y="590" class="code" style="font-weight:600">user-service</text>
+  <text x="532" y="590" class="code">GET /users/1</text>
+  <rect x="900" y="572" width="206" height="24" rx="12" class="b-top"/>
+  <text x="1003" y="589" class="badge-text">top level, parallel · 1</text>
+
+  <text x="54" y="626" class="tree">└─ province</text>
+  <circle cx="392" cy="621" r="5" class="t-master"/>
+  <text x="404" y="626" class="code" style="font-weight:600">master-service</text>
+  <text x="532" y="626" class="code">GET /provinces?code[]=50</text>
+  <rect x="900" y="608" width="206" height="24" rx="12" class="b-batch"/>
+  <text x="1003" y="625" class="badge-text">batch · 1</text>
+
+  <text x="54" y="662" class="tree">cart</text>
+  <circle cx="392" cy="657" r="5" class="t-cart"/>
+  <text x="404" y="662" class="code" style="font-weight:600">cart-service</text>
+  <text x="532" y="662" class="code">GET /carts/by-user/1</text>
+  <rect x="900" y="644" width="206" height="24" rx="12" class="b-top"/>
+  <text x="1003" y="661" class="badge-text">top level, parallel · 1</text>
+
+  <text x="54" y="698" class="tree">└─ items[].product</text>
+  <circle cx="392" cy="693" r="5" class="t-master"/>
+  <text x="404" y="698" class="code" style="font-weight:600">master-service</text>
+  <text x="532" y="698" class="code">GET /products?code[]=P-300&amp;code[]=P-400</text>
+  <rect x="900" y="680" width="206" height="24" rx="12" class="b-batch"/>
+  <text x="1003" y="697" class="badge-text">batch · 1 for all lines</text>
+
+  <text x="54" y="734" class="tree">orders</text>
+  <circle cx="392" cy="729" r="5" class="t-order"/>
+  <text x="404" y="734" class="code" style="font-weight:600">order-service</text>
+  <text x="532" y="734" class="code">GET /orders?userId=1&amp;limit=5</text>
+  <rect x="900" y="716" width="206" height="24" rx="12" class="b-top"/>
+  <text x="1003" y="733" class="badge-text">top level, parallel · 1</text>
+
+  <text x="54" y="770" class="tree">├─ status</text>
+  <circle cx="392" cy="765" r="5" class="t-master"/>
+  <text x="404" y="770" class="code" style="font-weight:600">master-service</text>
+  <text x="532" y="770" class="code">GET /order-statuses?code[]=…</text>
+  <rect x="900" y="752" width="206" height="24" rx="12" class="b-batch"/>
+  <text x="1003" y="769" class="badge-text">batch · 1</text>
+
+  <text x="54" y="806" class="tree">├─ items</text>
+  <circle cx="392" cy="801" r="5" class="t-order"/>
+  <text x="404" y="806" class="code" style="font-weight:600">order-service</text>
+  <text x="532" y="806" class="code">GET /orders/$1/items</text>
+  <rect x="900" y="788" width="206" height="24" rx="12" class="b-params"/>
+  <text x="1003" y="805" class="badge-text">params · 1 per order (3)</text>
+
+  <text x="54" y="842" class="tree">│  └─ product</text>
+  <circle cx="392" cy="837" r="5" class="t-master"/>
+  <text x="404" y="842" class="code" style="font-weight:600">master-service</text>
+  <text x="532" y="842" class="code">GET /products?code[]=…</text>
+  <rect x="900" y="824" width="206" height="24" rx="12" class="b-batch"/>
+  <text x="1003" y="841" class="badge-text">batch · 1 per order (3)</text>
+
+  <text x="54" y="878" class="tree">└─ shipment</text>
+  <circle cx="392" cy="873" r="5" class="t-order"/>
+  <text x="404" y="878" class="code" style="font-weight:600">order-service</text>
+  <text x="532" y="878" class="code">GET /shipments?orderId=…</text>
+  <rect x="900" y="860" width="206" height="24" rx="12" class="b-each"/>
+  <text x="1003" y="877" class="badge-text">each · 1 per order (3)</text>
+
+  <text x="30" y="926" class="small">Total: 1 + 1 + 1 + 1 + 1 + 1 + 3 + 3 + 3 = 15 internal requests for one client request. A failed service leaves its field as <tspan class="code">default</tspan> or <tspan class="code">null</tspan>.</text>
+</svg>

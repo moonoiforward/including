@@ -1,0 +1,74 @@
+{
+  "name": "including",
+  "version": "0.0.26",
+  "description": "Low-code HTTP client for Node.js that fetches JSON from multiple REST APIs and joins it into one response. Batched includes avoid N+1 requests; useful for BFF and API aggregation.",
+  "keywords": [
+    "rest",
+    "api",
+    "http",
+    "http-client",
+    "fetch",
+    "join",
+    "include",
+    "combine",
+    "merge",
+    "aggregation",
+    "api-aggregation",
+    "api-composition",
+    "bff",
+    "backend-for-frontend",
+    "microservices",
+    "gateway",
+    "n+1",
+    "batch",
+    "nested",
+    "relations",
+    "json",
+    "typescript"
+  ],
+  "homepage": "https://github.com/moonoiforward/including#readme",
+  "bugs": {
+    "url": "https://github.com/moonoiforward/including/issues"
+  },
+  "main": "index.js",
+  "types": "dist/index.d.ts",
+  "author": "Moonoi Forward",
+  "engines": {
+    "node": ">=18"
+  },
+  "files": [
+    "index.js",
+    "assets/",
+    "examples/",
+    "dist/index.js",
+    "dist/index.d.ts",
+    "dist/lib/*.js",
+    "dist/lib/*.d.ts",
+    "dist/models/*.js",
+    "dist/models/*.d.ts"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/moonoiforward/including.git"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "prepare": "npm run build",
+    "nodemon": "nodemon",
+    "dev": "ts-node-dev --respawn --transpile-only ./src/dev.ts",
+    "test": "npm run build && node --test test/*.test.js test/dummyjson/*.test.js",
+    "test:dummyjson": "npm run build && node --test test/dummyjson/*.test.js",
+    "test:dummyjson:online": "npm run build && DUMMYJSON_ONLINE=1 node --test test/dummyjson/*.test.js",
+    "test:jsonplaceholder": "npm run build && node --test test/jsonplaceholder/*.test.js",
+    "fixtures:dummyjson": "node scripts/update-dummyjson-fixtures.js"
+  },
+  "license": "ISC",
+  "devDependencies": {
+    "@types/node-fetch": "^2.6.4",
+    "ts-node-dev": "^2.0.0",
+    "typescript": "^5.2.2"
+  },
+  "dependencies": {
+    "node-fetch": "^2.7.0"
+  }
+}

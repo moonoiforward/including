@@ -1,0 +1,7 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "declarationMap": false
+  },
+  "exclude": ["node_modules", "test", "dist", "src/dev.ts", "**/*.test.ts", "**/*.spec.ts"]
+}
