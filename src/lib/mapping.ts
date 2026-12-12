@@ -129,7 +129,7 @@ export function createIdentities({
         const keySplit = key.split(".").filter((inKey) => {
           return isNotNumber(inKey);
         });
-        if (keySplit.join("-") === onSplit.join("-")) {
+        if (keySplit.length === onSplit.length && keySplit.every((part, i) => part === onSplit[i])) {
           identities.push({
             key: key,
             value: flatData[key],

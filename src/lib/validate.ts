@@ -31,6 +31,21 @@ const isObject = (value: unknown): value is Record<string, any> =>
 const isText = (value: unknown) => typeof value === "string" && value.trim() !== "";
 const given = (value: unknown) => value !== undefined && value !== null;
 
+function checkEntries(entries: unknown[], path: string, issues: IncludingConfigIssue[], names = new Map<string, string>()) {
+  entries.forEach((entry, index) => {
+    const location = path + "[" + index + "]";
+    const before = issues.length;
+    checkEntry(entry, location, issues);
+    if (issues.length !== before || !isObject(entry)) return;
+    const previous = names.get(entry.model);
+    if (previous) {
+      issues.push({ path: location, model: entry.model, message: "duplicate model already defined at " + previous });
+    } else {
+      names.set(entry.model, location);
+    }
+  });
+}
+
 function checkEntry(entry: unknown, path: string, issues: IncludingConfigIssue[]) {
   if (!isObject(entry)) {
     issues.push({ path, message: "must be an object" });
@@ -77,13 +92,14 @@ function checkEntry(entry: unknown, path: string, issues: IncludingConfigIssue[]
   for (const name of CALLBACKS) {
     if (given(entry[name]) && typeof entry[name] !== "function") fail(`\`${name}\` must be a function`);
   }
+  const siblings = new Map<string, string>();
   for (const key of ["includes", "branches"]) {
     if (!given(entry[key])) continue;
     if (!Array.isArray(entry[key])) {
       fail(`\`${key}\` must be an array`);
       continue;
     }
-    entry[key].forEach((child: unknown, i: number) => checkEntry(child, `${path}.${key}[${i}]`, issues));
+    checkEntries(entry[key], path + "." + key, issues, siblings);
   }
 }
 
@@ -114,7 +130,7 @@ export function validateIncluding(param: unknown) {
   } else {
     checkCallOptions(param, issues);
     if (!Array.isArray(param.list)) issues.push({ path: "list", message: "must be an array" });
-    else param.list.forEach((entry: unknown, i: number) => checkEntry(entry, `list[${i}]`, issues));
+    else checkEntries(param.list, "list", issues);
   }
   if (issues.length) throw new IncludingConfigError(issues);
 }
@@ -127,7 +143,7 @@ export function validateCombining(param: unknown) {
   } else {
     checkCallOptions(param, issues);
     if (!Array.isArray(param.includes)) issues.push({ path: "includes", message: "must be an array" });
-    else param.includes.forEach((entry: unknown, i: number) => checkEntry(entry, `includes[${i}]`, issues));
+    else checkEntries(param.includes, "includes", issues);
   }
   if (issues.length) throw new IncludingConfigError(issues);
 }

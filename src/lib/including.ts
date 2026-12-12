@@ -4,7 +4,6 @@ import MyString from "./my-string";
 import { HttpClient } from "./http-client";
 import { Identity } from "../models/Identity";
 import { Include, IncludeInterface, IncludingErrorCallback, IncludingErrorRequest } from "../models/Include";
-import { isNotNumber } from "./regex";
 import { validateIncluding } from "./validate";
 import { throwIfAborted } from "./cancellation";
 import { Session } from "../models/Session";
@@ -193,10 +192,10 @@ async function resolveChildRequests(
   return requestForChildren({ sessionId, identities, inc, where, dimension, isBranch });
 }
 
-function mergeHeaders(sessionId: string, headers: Record<string, unknown>) {
+function mergeHeaders(...sources: Record<string, unknown>[]) {
   // Preserve the winning spelling for callbacks while matching HTTP names case-insensitively.
   const fields = new Map<string, [string, unknown]>();
-  for (const source of [Session.getHeaders(sessionId), headers]) {
+  for (const source of sources) {
     for (const entry of Object.entries(source)) {
       fields.set(entry[0].toLowerCase(), entry);
     }
@@ -253,7 +252,7 @@ async function requestForChildren({
   }
   const requestOption = {
     method: inc.method,
-    headers: inc._headers || mergeHeaders(sessionId, inc.headers),
+    headers: inc._headers ? mergeHeaders(inc._headers) : mergeHeaders(Session.getHeaders(sessionId), inc.headers),
     query: inc._query || query,
     body: inc._body || body,
     timeout: inc.timeout || Session.getTimeout(sessionId),
@@ -398,7 +397,7 @@ async function request(
   const params = {
     query: inc.query,
     method: inc.method,
-    headers: mergeHeaders(sessionId, inc.headers),
+    headers: mergeHeaders(Session.getHeaders(sessionId), inc.headers),
     body: inc.body,
     timeout: inc.timeout || Session.getTimeout(sessionId),
   };
@@ -441,36 +440,29 @@ async function request(
     return { ok: false, data: { error }, error };
   }
 }
-function selectsAndExcludes(data: any, inc: Include) {
-  let isArray = Array.isArray(data);
-  let isSelect = inc.selects ? true : false;
-  let isExclude = inc.excludes ? true : false;
-  let flatData = MyObject.flatten(data);
-  let selects = inc.selects || inc.excludes;
-  let selectData: any = {};
-  for (let key of Object.keys(flatData)) {
-    const keySplit = key.split(".").filter((inKey) => {
-      return isNotNumber(inKey);
-    });
-    let isMatch = false;
-    for (let select of selects!!) {
-      if (select === keySplit.join(".")) {
-        isMatch = true;
-      } else if (keySplit.join(".").indexOf(select + ".") === 0) {
-        isMatch = true;
+
+// Project each array element independently. Flattening first would discard
+// rows with no surviving fields and turn missing relations into empty objects.
+function selectsAndExcludes(data: any, inc: Include): any {
+  const selecting = inc.selects != null;
+  const paths = inc.selects ?? inc.excludes ?? [];
+  function project(value: any, prefix: string): any {
+    if (value == null || typeof value !== "object") return value;
+    if (Array.isArray(value)) return value.map((row) => project(row, prefix));
+    const entries: [string, unknown][] = [];
+    for (const [key, child] of Object.entries(value)) {
+      const path = prefix ? prefix + "." + key : key;
+      if (paths.includes(path)) {
+        if (selecting) entries.push([key, child]);
+      } else if (paths.some((field) => field.startsWith(path + "."))) {
+        if (!selecting || child == null || typeof child === "object") {
+          entries.push([key, project(child, path)]);
+        }
+      } else if (!selecting) {
+        entries.push([key, child]);
       }
     }
-    if (isSelect && isMatch) {
-      selectData[key] = flatData[key];
-    } else if (isExclude && !isMatch) {
-      selectData[key] = flatData[key];
-    }
+    return Object.fromEntries(entries);
   }
-
-  if (isArray) {
-    if (Object.keys(selectData).length === 0 && isSelect) return data.map(() => ({}));
-    const unflatten: any = MyObject.unflatten(selectData);
-    return Object.keys(unflatten).map((key) => unflatten[key]);
-  }
-  return MyObject.unflatten(selectData);
+  return project(data, "");
 }

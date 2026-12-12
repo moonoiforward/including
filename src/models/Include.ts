@@ -55,7 +55,7 @@ export interface IncludeInterface {
   /**
    * Default value for the result on error (optional).
    */
-  default?: string;
+  default?: string | number | boolean | null | ObjectJson | unknown[];
 
   /**
    * Starter query parameters for the HTTP request (optional).
@@ -232,7 +232,7 @@ export class Include implements IncludeInterface {
   model: string;
   method: string;
   timeout?: number;
-  default?: string;
+  default?: string | number | boolean | null | ObjectJson | unknown[];
   headers?: any;
   query?: any;
   body?: any;
@@ -267,7 +267,7 @@ export class Include implements IncludeInterface {
     this.method = data["method"];
     this.model = data["model"];
     this.timeout = data["timeout"];
-    this.default = data["default"] || null;
+    this.default = data["default"] ?? null;
     this.query = data["query"];
     this.headers = data["headers"] || {};
     this.body = data["body"];

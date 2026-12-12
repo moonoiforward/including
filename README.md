@@ -1321,7 +1321,7 @@ The function returns a Promise. `including` resolves to `{ [model]: result }`. `
 
 | Option | Description |
 | --- | --- |
-| `model` | Required. The result key. For an include, the field name added to each parent row. |
+| `model` | Required. Use unique names in `list` and across each parent's `includes` and `branches`. Different parents may reuse a name. |
 | `url` | Required. The request URL. `$` segments are filled from `params`. |
 | `method` | Required. `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. |
 | `query` | Query parameters. Arrays become `key[]=a&key[]=b`. |
@@ -1340,13 +1340,13 @@ The function returns a Promise. `including` resolves to `{ [model]: result }`. `
 | `frame` | Wrap the response as `{ [frame]: response }`. |
 | `selects` | Fields to keep. Preserve keys needed for subsequent matching. See the nested example. |
 | `excludes` | Fields to remove at the end. |
-| `default` | The value to use when an include's request fails. The default is `null`. |
+| `default` | The value to use when an include's request fails. The default is `null`. Explicit `false`, `0` and `""` are preserved. |
 | `sessions` | Top-level only: `{ responseField: sessionName }`. |
 | `includes` | Child requests joined into each row. |
 | `branches` | Child requests whose results become a separate list. |
 | `buildQuery` | `(parentData) => query`. Replaces the generated query. |
 | `buildBody` | `(parentData) => body`. Replaces the generated body. |
-| `buildHeaders` | `(parentData) => headers`. Replaces the merged headers. |
+| `buildHeaders` | `(parentData) => headers`. Replaces the merged headers. If names differ only in case, the last value wins. |
 | `onSuccess` | `(err, requestInfo, data) => void`. |
 | `onDone` | `(err, data) => void`. Top-level only. |
 | `onError` | `(error, request) => void`. Called when this entry's request fails. |
@@ -1401,6 +1401,8 @@ checkConfig().catch(console.error);
 - A branch that uses `each` or `params` returns one entry per request, in input order. A failed request appears as an `{ error }` entry.
 
 ### Response shaping and matching
+
+Both `selects` and `excludes` preserve array positions, including nested rows. An object with no remaining fields becomes `{}`. An unmatched relation stays `null`.
 
 Use `at` to extract the relevant portion of an upstream response, `frame` to wrap a result under a named key, `whole` on includes when retaining the original response is needed, and `selects` / `excludes` to project fields. See the cart example for extraction of `{ posts: [...] }` and `{ comments: [...] }`, and the branch use case for framing a list under `data`.
 

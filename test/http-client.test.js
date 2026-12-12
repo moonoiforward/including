@@ -234,3 +234,30 @@ test("a no-content include maps to null without traversing selectors or nested i
   assert.deepEqual(payload, { enabled: true, parentId: 1 });
   assert.deepEqual(calls, ["/root", "/child"]);
 });
+
+test("buildHeaders replaces shared headers and keeps the last spelling of each name", async () => {
+  let headers;
+  respond = async (_, request) => {
+    headers = request.headers;
+    return new Response("[]");
+  };
+  await combining({ uid: 1 }, {
+    headers: { Authorization: "shared", "X-Trace": "not inherited" },
+    includes: [model("child", {
+      on: "uid", foreign: "id", local: "id",
+      buildHeaders: () => ({ Authorization: "first", authorization: "second" }),
+    })],
+  });
+  assert.equal(headers.get("authorization"), "second");
+  assert.equal(headers.has("x-trace"), false);
+});
+
+test("timeouts while reading the response body are reported as ETIMEDOUT", async () => {
+  respond = async () => ({
+    status: 200,
+    async text() { throw new fetch.FetchError("slow body", "body-timeout"); },
+  });
+  const result = await including({ list: [model("slow")] });
+  assert.equal(result.slow.error.kind, "timeout");
+  assert.equal(result.slow.error.code, "ETIMEDOUT");
+});

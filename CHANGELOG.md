@@ -4,6 +4,18 @@ All notable changes to this project are documented here.
 
 ## Unreleased
 
+### Changed
+
+- Duplicate model names in a top-level list or among one parent's includes and branches now raise `IncludingConfigError` before any requests start.
+
+### Fixed
+
+- Preserve unmatched relations and array positions during field projection.
+- Distinguish nested join paths such as `owner.id` from field names such as `owner-id`.
+- Preserve explicit fallback values of `false`, `0` and `""`.
+- Classify response body timeouts as `timeout` with code `ETIMEDOUT`.
+- Resolve repeated header names case-insensitively in `buildHeaders` results.
+
 ### Deprecated
 
 - `Include.buildIncludeQueryList()`, `Include.buildIncludeQueryEach()` and `Include.buildIncludeQueryEachByParams()` remain callable. Use plain `IncludeInterface` objects for new code.

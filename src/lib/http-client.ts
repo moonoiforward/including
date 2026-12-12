@@ -30,9 +30,9 @@ function isJsonBody(body: unknown): boolean {
   return Array.isArray(body) || prototype === Object.prototype || prototype === null;
 }
 
-// node-fetch reports its own `timeout` option as type "request-timeout".
+// node-fetch distinguishes timeouts before headers and while reading the body.
 function toRequestError(failure: FetchError): IncludingRequestError {
-  const timedOut = failure?.type === "request-timeout";
+  const timedOut = failure?.type === "request-timeout" || failure?.type === "body-timeout";
   return {
     kind: timedOut ? "timeout" : "network",
     code: timedOut ? "ETIMEDOUT" : failure?.code,
