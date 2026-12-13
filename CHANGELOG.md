@@ -2,6 +2,24 @@
 
 All notable changes to this project are documented here.
 
+## 0.1.1
+
+### Performance
+
+- Merge per-row results for `each` and `params` into a fresh accumulator per include.
+- Index repeated scalar lookups with `local`, retaining the first matching row. Array joins keep response order.
+- Use a Set for `duplicate: false` and skip flattening when a response has no children.
+
+### Fixed
+
+- Preserve unrelated JSON fields, including nested mixed arrays, null positions, numeric object keys and literal dots. Join paths now locate targets while updates apply to a copy of the response.
+- Report the model and expected array shape when batch mapping receives an object. Check `at` for wrapped lists.
+
+### Upgrade notes
+
+- Invalid `selects`, `excludes`, `local` and `foreign` now cause an `IncludingConfigError` before requests start. Use arrays of non-empty field paths for projections and non-empty strings for join fields.
+- Added regression tests, an offline comparison benchmark and README guidance on matching, session scope and limitations.
+
 ## 0.1.0
 
 ### Breaking changes
