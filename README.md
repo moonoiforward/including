@@ -5,30 +5,51 @@
 
 **Join REST APIs like database relations.**
 
-`including` is a Node.js library for **declarative REST API composition**. Fetch data from several HTTP endpoints, join related records by field, and return a single JSON response. Use it in an **Express.js** or **NestJS backend for frontend (BFF)**, an API aggregation layer, or a service that combines data from multiple microservices.
+Use `including` to fetch data from multiple REST APIs and join related records in a single JSON response.
 
-For example, an order endpoint can join orders with customers and products. The application supplies the URLs and join keys. `including` runs the requests and attaches the matching data.
+[ภาษาไทย](#thai) · [Quick start](#quick-start) · [Join modes](#choose-a-join-mode) · [Why including?](#why-including) · [Nested example](#deeply-nested-example-a-cart-page-from-dummyjson) · [Microservices BFF](#microservices-example-a-bff-over-internal-services) · [AI-assisted refactoring](#ai-assisted-legacy-code-refactoring) · [Production](#production-considerations) · [API reference](#api-reference) · [Cancellation](#request-cancellation) · [Express.js](#expressjs-example) · [NestJS](#nestjs-example) · [Example data sources](#example-data-sources)
 
-It is also useful for **AI-assisted legacy code refactoring**: replace repetitive, imperative HTTP orchestration with declarative configurations that run on a shared execution engine, without redesigning your existing REST APIs.
-
-> Let AI describe the data. Let including handle the complexity.
+## Install
 
 ```sh
 npm install including
 ```
 
-**Upgrading from 0.0.27?** Review the [0.1.0 migration guide](#upgrade-010) for configuration checks and changes to response data.
+Requires Node.js 16.20.2 or later. The examples use CommonJS (`require`). [TypeScript declarations](#typescript) are included.
 
-## Example data sources
+<a id="quick-start-combine-two-api-responses"></a>
 
-The examples and local test scenarios use public placeholder APIs for demonstration and testing.
+## Quick start
 
-- [JSONPlaceholder](https://jsonplaceholder.typicode.com/) is licensed under the [MIT License](https://github.com/typicode/jsonplaceholder/blob/master/LICENSE).
-- [DummyJSON](https://dummyjson.com/) is licensed under the [MIT License](https://github.com/Ovi/DummyJSON/blob/master/LICENSE).
+Fetch a post from [JSONPlaceholder](https://jsonplaceholder.typicode.com/) and attach its author. Save this as `post.cjs` and run `node post.cjs`.
 
-These are third-party services. They are not affiliated with or endorsed by Moonoi Forward Company Limited. Their availability, response data and API behavior are controlled by their respective owners. Do not use these public placeholder APIs as production dependencies.
+```js
+const { including } = require("including");
+const API = "https://jsonplaceholder.typicode.com";
 
-[ภาษาไทย](#thai) · [Why including?](#why-including) · [Quick start](#quick-start) · [AI-assisted refactoring](#ai-assisted-legacy-code-refactoring) · [Join modes](#choose-a-join-mode) · [Nested example](#deeply-nested-example-a-cart-page-from-dummyjson) · [Microservices BFF](#microservices-example-a-bff-over-internal-services) · [Express.js](#expressjs-example) · [NestJS](#nestjs-example) · [Production](#production-considerations) · [API reference](#api-reference)
+including({
+  list: [{
+    model: "post",
+    method: "GET",
+    url: `${API}/posts/1`,
+    includes: [{
+      model: "author",
+      method: "GET",
+      url: `${API}/users/$1`,
+      params: ["userId"],
+      selects: ["id", "name"],
+    }],
+  }],
+}).then(({ post }) => console.log(post.author));
+```
+
+`params` takes `post.userId` and puts it in place of `$1`. For post 1, the second request goes to `/users/1`. The example prints just the two fields selected for `post.author`.
+
+```json
+{ "id": 1, "name": "Leanne Graham" }
+```
+
+Already have the post in memory? Use [`combining()`](#enrich-rows-from-a-database-or-cache) to fetch only the related data. For a list of posts, try a [batch join](#batch-join-to-reduce-n1-requests).
 
 <a id="thai"></a>
 
@@ -87,7 +108,7 @@ getPost(1).then((post) => console.log(post.author));
 - request ที่ไม่ต้องรอกันจะรันพร้อมกัน
 - service ตัวหนึ่งล่ม หน้าจอยังตอบได้ field นั้นใช้ `buildError()`, `default` หรือ `null` และ `onError` บอกว่า request ไหนล้มเหลว
 - ส่ง header เช่น `authorization` และ `x-request-id` ต่อให้ทุก service
-- ยกเลิก request ทั้งชุดด้วย `AbortSignal` เมื่อผู้ใช้ปิดการเชื่อมต่อ
+- [ยกเลิก request ทั้งชุด](#request-cancellation) เมื่อผู้ใช้ปิดการเชื่อมต่อ
 - config ผิด เช่น ไม่มี `url` หรือใช้ `params` คู่กับ `on` จะได้ `IncludingConfigError` ก่อนส่ง request แรก
 - ใส่ `log: "./logs"` (โฟลเดอร์ที่จะเก็บไฟล์) เพื่อดูว่า request ไหนถูกส่งก่อนหลัง ใช้เวลาเท่าไร และอะไรรันพร้อมกัน เหมาะกับช่วงหัดใช้งานหรือ debug config ([ดูรายละเอียด](#request-log-files))
 - มี type declarations สำหรับ TypeScript ในตัว
@@ -100,6 +121,8 @@ getPost(1).then((post) => console.log(post.author));
 - [ปรับโค้ดเก่าโดยใช้ AI ช่วย](#ai-assisted-legacy-code-refactoring): ตัวอย่างก่อนและหลัง ขั้นตอน และ prompt สำหรับ AI coding agent
 
 ### อัปเกรดจาก 0.0.27 เป็น 0.1.0
+
+ดู [คู่มืออัปเกรดฉบับเต็ม](#upgrade-010) สำหรับรายละเอียดการตรวจ config และการเปลี่ยนแปลงผลลัพธ์
 
 - ตั้งชื่อ `model` ใน `list` ให้ไม่ซ้ำกัน และตรวจชื่อใน `includes` กับ `branches` ของแต่ละ parent รวมกันด้วย
 - เลือกใช้ `selects` หรือ `excludes` อย่างใดอย่างหนึ่งต่อรายการ หากใช้พร้อมกันหรือตั้งชื่อซ้ำ ระบบจะส่ง `IncludingConfigError` ก่อนเริ่ม HTTP request
@@ -139,6 +162,89 @@ getPost(1).then((post) => console.log(post.author));
 - **ไม่มี retry และ cache** request ที่ล้มเหลวจะล้มเหลวครั้งเดียว
 - **include ที่ล้มเหลวไม่ทำให้ทั้งหน้าล้ม** แอปต้องตัดสินเองว่าข้อมูลส่วนไหนจำเป็น และตอบ error ให้เหมาะสม
 - **กำหนด URL และ config ฝั่ง server เท่านั้น** อย่ารับจาก client อ่านเพิ่มที่ [Production considerations](#production-considerations) และ [Security](#security)
+
+<a id="join-results"></a>
+
+## Choose a join mode
+
+| Use case | Options | Requests to the related endpoint |
+| --- | --- | --- |
+| The API accepts several IDs in one request | `on: "userId"`, `foreign: "id"`, `local: "id"` | One batch request for that include and its parent data |
+| The API looks up one record by URL | `params: ["userId"]` and `/users/$1` | One request per row with a usable value |
+| The API filters one parent at a time | `each: true`, `on: "id"`, `foreign: "postId"` | One request per row with a usable value |
+| You need a separate result, such as a list of authors | `branches` | Uses the join mode of each branch |
+| You already have the parent rows from a database or cache | `combining(data, { includes })` | Fetches only the related data |
+
+Independent requests can run in parallel. Choose a mode and page size that fit the upstream API's request and URL limits.
+
+### Batch join to reduce N+1 requests
+
+This config loads three posts, collects their author IDs, and requests the authors as a batch. The child API must support filtering by several IDs. Use `delimiter: ","` if your API expects a comma-separated list instead of repeated array parameters.
+
+```js
+// batch-join.js
+const { including } = require("including");
+
+async function listPosts() {
+  const { posts } = await including({
+    list: [{
+      model: "posts",
+      method: "GET",
+      url: "https://jsonplaceholder.typicode.com/posts",
+      query: { id: [1, 11, 21] },
+      includes: [{
+        model: "author",
+        method: "GET",
+        url: "https://jsonplaceholder.typicode.com/users",
+        on: "userId",
+        foreign: "id",
+        local: "id",
+        duplicate: false,
+        selects: ["id", "name"],
+      }],
+    }],
+  });
+  return posts;
+}
+
+module.exports = { listPosts };
+```
+
+`on` reads the ID from the post, `foreign` names the filter sent to the users API, and `local` identifies the matching field in the user response. `duplicate: false` removes repeated IDs from the batch.
+
+The example assumes that the upstream API accepts the array query encoding used by the library. Check the actual response and request log before relying on the expected batch behavior; a public API can change independently of this package.
+
+### Enrich rows from a database or cache
+
+Use `combining()` when your application already has the parent data. This example enriches cart rows with product details from [DummyJSON](https://dummyjson.com/docs/products).
+
+```js
+// enrich-cart.js
+const { combining } = require("including");
+
+function enrichCart(rows) {
+  return combining(rows, {
+    includes: [{
+      model: "product",
+      method: "GET",
+      url: "https://dummyjson.com/products/$1",
+      params: ["productId"],
+      selects: ["id", "title", "price"],
+    }],
+  });
+}
+
+module.exports = { enrichCart };
+```
+
+Call `enrichCart([{ productId: 1, quantity: 2 }])` to add a `product` field to the row. `combining()` returns the enriched rows directly.
+
+### More backend use cases
+
+- **Dashboard endpoint.** Put independent entries such as `profile`, `orders`, and `notifications` in one `list`. The result uses each entry's `model` as its key.
+- **Nested microservice data.** Fetch orders, include customers, then add an address include inside the customer entry using the customer's `addressId`.
+- **Page with related filters.** Return posts and a separate list of distinct authors. Use a batch `branches` entry with `on: "data.userId"` on an array response framed under `data`.
+- **Optional enrichment.** Return the main record when an optional upstream request fails. An include uses `buildError()`, `default` or `null`. Use `onError` to record the failed dependency.
 
 ## Why including?
 
@@ -205,279 +311,6 @@ Backend for Frontend (Express.js / NestJS)
 | including | Declarative REST API relationships and composition inside Node.js |
 
 These tools are not necessarily alternatives. `including` can be used alongside existing services, ORMs and application frameworks. You do not need to migrate your REST APIs to GraphQL.
-
-## Install
-
-```sh
-npm install including
-```
-
-The JavaScript examples below use CommonJS (`require`) in a Node.js project without `"type": "module"`. The package includes TypeScript declarations; see [TypeScript](#typescript). Express.js and NestJS are optional integrations, not prerequisites for the core examples.
-
-The package requires Node.js 16.20.2 or later at runtime. It ships CommonJS with type declarations and depends on `node-fetch` 2. Use Node.js 22 to run the full test suite.
-
-<a id="quick-start-combine-two-api-responses"></a>
-
-## Quick start
-
-Fetch a post and attach its author. Save this as `post-query.js` so you can reuse the query in the Express route below. This example uses the public [JSONPlaceholder API](https://jsonplaceholder.typicode.com/).
-
-```js
-// post-query.js
-const { including } = require("including");
-
-const API = "https://jsonplaceholder.typicode.com";
-
-function getPostWithAuthor(id, signal) {
-  return including({
-    signal,
-    timeout: 3000,
-    list: [{
-      model: "post",
-      method: "GET",
-      url: `${API}/posts/${encodeURIComponent(id)}`,
-      includes: [{
-        model: "author",
-        method: "GET",
-        url: `${API}/users/$1`,
-        params: ["userId"],
-        selects: ["id", "name"],
-      }],
-    }],
-  });
-}
-
-module.exports = { getPostWithAuthor };
-
-if (require.main === module) {
-  getPostWithAuthor(1)
-    .then(({ post }) => {
-      if (post.error) throw new Error("Could not load the post");
-      console.log({ id: post.id, author: post.author });
-    })
-    .catch((error) => {
-      console.error(error.message);
-      process.exitCode = 1;
-    });
-}
-```
-
-Run `node post-query.js`. Here, `post.userId` fills `$1` and the returned user is attached at `result.post.author`.
-
-```js
-{ id: 1, author: { id: 1, name: "Leanne Graham" } }
-```
-
-## AI-assisted legacy code refactoring
-
-**In the age of vibe coding, generating code is cheap. Maintaining complexity is not.**
-
-A coding agent can rewrite HTTP requests, loops and data matching from scratch. Another approach is to let it identify the relationships already present in a legacy codebase and express them using `including`.
-
-```text
-Legacy HTTP orchestration
-        |
-        v
-AI coding agent + existing tests
-        |
-        v
-Declarative relationship configuration
-        |
-        v
-including (shared execution engine)
-        |
-        v
-Regression tests / human review
-```
-
-### Before: imperative enrichment
-
-Suppose an existing backend already loads posts from a database, cache or another API. It then fetches each author separately and manually attaches the result.
-
-```js
-async function enrichPosts(posts, signal) {
-  return Promise.all(posts.map(async (post) => {
-    if (post.userId == null || post.userId === "") {
-      return { ...post, author: null };
-    }
-    try {
-      const response = await fetch(
-        `https://jsonplaceholder.typicode.com/users/${encodeURIComponent(post.userId)}`,
-        { signal }
-      );
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const { id, name } = await response.json();
-      return { ...post, author: { id, name } };
-    } catch (error) {
-      if (signal?.aborted) throw signal.reason;
-      return { ...post, author: null };
-    }
-  }));
-}
-```
-
-### After: declarative enrichment
-
-Keep the existing parent-data loading logic and replace only the repetitive API enrichment layer:
-
-```js
-const { combining } = require("including");
-
-function enrichPosts(posts, signal) {
-  return combining(posts, {
-    signal,
-    includes: [{
-      model: "author",
-      method: "GET",
-      url: "https://jsonplaceholder.typicode.com/users/$1",
-      params: ["userId"],
-      selects: ["id", "name"],
-      default: null,
-    }],
-  });
-}
-```
-
-Both versions give each post an author containing `id` and `name`, or `null` when the value is empty or the lookup fails. Neither changes the input rows. They still differ in two ways: the before version encodes `userId` with `encodeURIComponent` and `including` does not (see [Security](#security)), and the after version applies the default 120000 ms `timeout` per request. Check these differences against your legacy code before replacing it.
-
-If the parent records are already available, prefer `combining()` over fetching them again with `including()`. If they must be fetched from an HTTP endpoint, use `including()` with a top-level `list`.
-
-### Refactoring workflow
-
-1. Identify an endpoint that contains repetitive REST API fetching and joining, rather than domain logic or transactions.
-2. Capture the existing response contract, request count, failure behavior and authorization boundaries in regression tests.
-3. Map parent keys, upstream filter parameters, response paths and expected one-to-one or one-to-many relationships.
-4. Convert the composition logic to `including()` or `combining()`, using the correct join mode.
-5. Verify normal and empty results, duplicate IDs, missing relations, failures, timeouts and cancellation. Do not batch unless the upstream endpoint supports it or a bounded full-list lookup is deliberately chosen.
-6. Compare behavior and performance, review the change, and migrate one endpoint at a time.
-
-Keep business rules, permission checks, transactions and public error contracts in the application. Do not silently turn a required dependency into an optional one just because an include has a default.
-
-### Prompt for an AI coding agent
-
-Install `including`, then provide this README to your coding agent. npm ships it with the package at `node_modules/including/README.md`.
-
-```text
-Read the README for the installed version of the including npm library.
-
-Analyze this Node.js codebase and identify legacy REST API composition
-that can be refactored using including or combining.
-
-1. First map the current requests, data relationships, error behavior,
-   response contract, authentication and cancellation behavior.
-2. Propose a small refactor for one endpoint. Preserve business rules,
-   authorization, response shape, ordering and error semantics.
-3. Use combining when parent data already exists. Use including when
-   parent data must be fetched from HTTP endpoints.
-4. Use params for per-row URL lookups, each for per-row filters,
-   and on/foreign/local for compatible batch endpoints.
-5. Keep join keys available until matching is complete. Do not invent
-   API options or assume that upstream endpoints support batch filters.
-6. Never accept arbitrary request URLs or composition configs from clients.
-   Forward credentials only to trusted services that need them.
-7. Add or update regression tests for success, missing data, errors,
-   timeouts, cancellation and request counts. Run the tests.
-8. Report behavior changes, trade-offs and any assumptions that remain.
-   Do not claim equivalence without evidence.
-```
-
-### What to measure before and after
-
-| Metric | What to check |
-| --- | --- |
-| Response contract | Same shape, types, ordering and error behavior where required |
-| Repeated orchestration | Fewer custom fetch, matching and merge implementations |
-| Complexity | Less imperative branching and nesting in application code |
-| HTTP requests | Actual counts under the same input and upstream fixture |
-| Latency and resources | p50/p95 latency, memory, and upstream load |
-| Regression tests | Equivalent behavior for normal and failure cases |
-
-A successful refactor may not reduce every metric. The aim is a maintainable data composition layer, not a claim that the library automatically makes all endpoints faster or smaller.
-
-<a id="join-results"></a>
-
-## Choose a join mode
-
-| Use case | Options | Requests to the related endpoint |
-| --- | --- | --- |
-| The API accepts several IDs in one request | `on: "userId"`, `foreign: "id"`, `local: "id"` | One batch request for that include and its parent data |
-| The API looks up one record by URL | `params: ["userId"]` and `/users/$1` | One request per row with a usable value |
-| The API filters one parent at a time | `each: true`, `on: "id"`, `foreign: "postId"` | One request per row with a usable value |
-| You need a separate result, such as a list of authors | `branches` | Uses the join mode of each branch |
-| You already have the parent rows from a database or cache | `combining(data, { includes })` | Fetches only the related data |
-
-Independent requests can run in parallel. Choose a mode and page size that fit the upstream API's request and URL limits.
-
-### Batch join to reduce N+1 requests
-
-This config loads three posts, collects their author IDs, and requests the authors as a batch. The child API must support filtering by several IDs. Use `delimiter: ","` if your API expects a comma-separated list instead of repeated array parameters.
-
-```js
-// batch-join.js
-const { including } = require("including");
-
-async function listPosts() {
-  const { posts } = await including({
-    list: [{
-      model: "posts",
-      method: "GET",
-      url: "https://jsonplaceholder.typicode.com/posts",
-      query: { id: [1, 11, 21] },
-      includes: [{
-        model: "author",
-        method: "GET",
-        url: "https://jsonplaceholder.typicode.com/users",
-        on: "userId",
-        foreign: "id",
-        local: "id",
-        duplicate: false,
-        selects: ["id", "name"],
-      }],
-    }],
-  });
-  return posts;
-}
-
-module.exports = { listPosts };
-```
-
-`on` reads the ID from the post, `foreign` names the filter sent to the users API, and `local` identifies the matching field in the user response. `duplicate: false` removes repeated IDs from the batch.
-
-The example assumes that the upstream API accepts the array query encoding used by the library. Check the actual response and request log before relying on the expected batch behavior; a public API can change independently of this package.
-
-### Enrich rows from a database or cache
-
-Use `combining()` when your application already has the parent data. This example enriches cart rows with product details from [DummyJSON](https://dummyjson.com/docs/products).
-
-```js
-// enrich-cart.js
-const { combining } = require("including");
-
-function enrichCart(rows, signal) {
-  return combining(rows, {
-    signal,
-    timeout: 3000,
-    includes: [{
-      model: "product",
-      method: "GET",
-      url: "https://dummyjson.com/products/$1",
-      params: ["productId"],
-      selects: ["id", "title", "price"],
-    }],
-  });
-}
-
-module.exports = { enrichCart };
-```
-
-Call `enrichCart([{ productId: 1, quantity: 2 }])` to add a `product` field to the row. `combining()` returns the enriched rows directly.
-
-### More backend use cases
-
-- **Dashboard endpoint.** Put independent entries such as `profile`, `orders`, and `notifications` in one `list`. The result uses each entry's `model` as its key.
-- **Nested microservice data.** Fetch orders, include customers, then add an address include inside the customer entry using the customer's `addressId`.
-- **Page with related filters.** Return posts and a separate list of distinct authors. Use a batch `branches` entry with `on: "data.userId"` on an array response framed under `data`.
-- **Optional enrichment.** Return the main record when an optional upstream request fails. An include uses `buildError()`, `default` or `null`. Use `onError` to record the failed dependency.
 
 ## Deeply nested example: a cart page from DummyJSON
 
@@ -910,128 +743,137 @@ Things to keep in mind:
 - `items` and `shipment` send one request per order because these endpoints take one order ID. With `limit: 5` that is at most 5 each if the service honors the limit. An endpoint that accepts `orderId[]` would let a batch join send 1 instead.
 - `including` does not limit concurrency: every per-row request of a level starts at once. Controlling the load on each service is the application's job; keep `limit` small or split the rows (see [Production considerations](#production-considerations)).
 
-## Express.js example
+## AI-assisted legacy code refactoring
 
-Expose an aggregation endpoint such as `GET /posts/1`. Keep the upstream config on the server, validate the route parameter, and give each incoming request its own `AbortController`. If the connection closes before the response is sent, the handler aborts the upstream requests for that caller.
+**In the age of vibe coding, generating code is cheap. Maintaining complexity is not.**
 
-In an Express project, install `including` and keep `post-query.js` from the quick start beside this file. In a fresh directory, install both dependencies with `npm install express including`.
+A coding agent can rewrite HTTP requests, loops and data matching from scratch. Another approach is to let it identify the relationships already present in a legacy codebase and express them using `including`.
+
+```text
+Legacy HTTP orchestration
+        |
+        v
+AI coding agent + existing tests
+        |
+        v
+Declarative relationship configuration
+        |
+        v
+including (shared execution engine)
+        |
+        v
+Regression tests / human review
+```
+
+### Before: imperative enrichment
+
+Suppose an existing backend already loads posts from a database, cache or another API. It then fetches each author separately and manually attaches the result.
 
 ```js
-// server.js
-const express = require("express");
-const { getPostWithAuthor } = require("./post-query.js");
-
-const app = express();
-
-app.get("/posts/:id", async (req, res, next) => {
-  if (!/^[1-9]\d*$/.test(req.params.id)) {
-    return res.status(400).json({ error: "Invalid post ID" });
-  }
-
-  const controller = new AbortController();
-  const onClose = () => {
-    if (!res.writableEnded) controller.abort();
-  };
-  res.once("close", onClose);
-
-  try {
-    const { post } = await getPostWithAuthor(req.params.id, controller.signal);
-    if (controller.signal.aborted) return;
-
-    if (post?.isError && post.error?.status === 404) {
-      return res.status(404).json({ error: "Post not found" });
+async function enrichPosts(posts, signal) {
+  return Promise.all(posts.map(async (post) => {
+    if (post.userId == null || post.userId === "") {
+      return { ...post, author: null };
     }
-    if (!post || post.error) {
-      return res.status(502).json({ error: "Could not load the post" });
+    try {
+      const response = await fetch(
+        `https://jsonplaceholder.typicode.com/users/${encodeURIComponent(post.userId)}`,
+        { signal }
+      );
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const { id, name } = await response.json();
+      return { ...post, author: { id, name } };
+    } catch (error) {
+      if (signal?.aborted) throw signal.reason;
+      return { ...post, author: null };
     }
-
-    return res.json(post);
-  } catch (error) {
-    if (!controller.signal.aborted) next(error);
-  } finally {
-    res.off("close", onClose);
-  }
-});
-
-app.listen(3000);
+  }));
+}
 ```
 
-Run `node server.js` and open [http://localhost:3000/posts/1](http://localhost:3000/posts/1). The route sends a normal post when the author is unavailable. The `author` field will be `null` in that case. Express handles unexpected errors through its [error middleware](https://expressjs.com/en/guide/error-handling.html).
+### After: declarative enrichment
 
-## NestJS example
+Keep the existing parent-data loading logic and replace only the repetitive API enrichment layer:
 
-Install `including` in an existing NestJS app. Put the aggregation config in an injectable service and use a controller to validate route parameters. Here the service translates upstream failures into Nest HTTP exceptions.
+```js
+const { combining } = require("including");
 
-```ts
-// posts.module.ts
-import {
-  BadGatewayException,
-  BadRequestException,
-  Controller,
-  Get,
-  Injectable,
-  Module,
-  NotFoundException,
-  Param,
-  ParseIntPipe,
-} from "@nestjs/common";
-import { including } from "including";
-
-const API = "https://jsonplaceholder.typicode.com";
-
-@Injectable()
-export class PostsService {
-  async getPost(id: number, signal?: AbortSignal) {
-    const { post } = await including({
-      signal,
-      timeout: 3000,
-      list: [{
-        model: "post",
-        method: "GET",
-        url: `${API}/posts/${id}`,
-        includes: [{
-          model: "author",
-          method: "GET",
-          url: `${API}/users/$1`,
-          params: ["userId"],
-          selects: ["id", "name"],
-        }],
-      }],
-    });
-
-    if (post?.isError && post.error?.status === 404) {
-      throw new NotFoundException("Post not found");
-    }
-    if (!post || post.error) {
-      throw new BadGatewayException("Could not load the post");
-    }
-    return post;
-  }
+function enrichPosts(posts, signal) {
+  return combining(posts, {
+    signal,
+    includes: [{
+      model: "author",
+      method: "GET",
+      url: "https://jsonplaceholder.typicode.com/users/$1",
+      params: ["userId"],
+      selects: ["id", "name"],
+      default: null,
+    }],
+  });
 }
-
-@Controller("posts")
-export class PostsController {
-  constructor(private readonly posts: PostsService) {}
-
-  @Get(":id")
-  getPost(@Param("id", ParseIntPipe) id: number) {
-    if (!Number.isSafeInteger(id) || id < 1) {
-      throw new BadRequestException("Invalid post ID");
-    }
-    return this.posts.getPost(id);
-  }
-}
-
-@Module({ controllers: [PostsController], providers: [PostsService] })
-export class PostsModule {}
 ```
 
-Import `PostsModule` in your existing `AppModule`, start the app, and call `GET /posts/1`. The controller above leaves cancellation optional. To cancel on disconnect, create a controller per incoming request in the HTTP adapter layer and pass its signal to `PostsService.getPost()`.
-See the NestJS guides for [controllers](https://docs.nestjs.com/controllers) and [providers](https://docs.nestjs.com/providers).
+Both versions give each post an author containing `id` and `name`, or `null` when the value is empty or the lookup fails. Neither changes the input rows. They still differ in two ways: the before version encodes `userId` with `encodeURIComponent` and `including` does not (see [Security](#security)), and the after version applies the default 120000 ms `timeout` per request. Check these differences against your legacy code before replacing it.
+
+If the parent records are already available, prefer `combining()` over fetching them again with `including()`. If they must be fetched from an HTTP endpoint, use `including()` with a top-level `list`.
+
+### Refactoring workflow
+
+1. Identify an endpoint that contains repetitive REST API fetching and joining, rather than domain logic or transactions.
+2. Capture the existing response contract, request count, failure behavior and authorization boundaries in regression tests.
+3. Map parent keys, upstream filter parameters, response paths and expected one-to-one or one-to-many relationships.
+4. Convert the composition logic to `including()` or `combining()`, using the correct join mode.
+5. Verify normal and empty results, duplicate IDs, missing relations, failures, timeouts and cancellation. Do not batch unless the upstream endpoint supports it or a bounded full-list lookup is deliberately chosen.
+6. Compare behavior and performance, review the change, and migrate one endpoint at a time.
+
+Keep business rules, permission checks, transactions and public error contracts in the application. Do not silently turn a required dependency into an optional one just because an include has a default.
+
+### Prompt for an AI coding agent
+
+Install `including`, then provide this README to your coding agent. npm ships it with the package at `node_modules/including/README.md`.
+
+```text
+Read the README for the installed version of the including npm library.
+
+Analyze this Node.js codebase and identify legacy REST API composition
+that can be refactored using including or combining.
+
+1. First map the current requests, data relationships, error behavior,
+   response contract, authentication and cancellation behavior.
+2. Propose a small refactor for one endpoint. Preserve business rules,
+   authorization, response shape, ordering and error semantics.
+3. Use combining when parent data already exists. Use including when
+   parent data must be fetched from HTTP endpoints.
+4. Use params for per-row URL lookups, each for per-row filters,
+   and on/foreign/local for compatible batch endpoints.
+5. Keep join keys available until matching is complete. Do not invent
+   API options or assume that upstream endpoints support batch filters.
+6. Never accept arbitrary request URLs or composition configs from clients.
+   Forward credentials only to trusted services that need them.
+7. Add or update regression tests for success, missing data, errors,
+   timeouts, cancellation and request counts. Run the tests.
+8. Report behavior changes, trade-offs and any assumptions that remain.
+   Do not claim equivalence without evidence.
+```
+
+### What to measure before and after
+
+| Metric | What to check |
+| --- | --- |
+| Response contract | Same shape, types, ordering and error behavior where required |
+| Repeated orchestration | Fewer custom fetch, matching and merge implementations |
+| Complexity | Less imperative branching and nesting in application code |
+| HTTP requests | Actual counts under the same input and upstream fixture |
+| Latency and resources | p50/p95 latency, memory, and upstream load |
+| Regression tests | Equivalent behavior for normal and failure cases |
+
+A successful refactor may not reduce every metric. The aim is a maintainable data composition layer, not a claim that the library automatically makes all endpoints faster or smaller.
 
 <a id="errors"></a>
 
-## Errors and cancellation
+<a id="errors-and-cancellation"></a>
+
+## Errors and fallbacks
 
 | Situation | Result |
 | --- | --- |
@@ -1042,7 +884,7 @@ See the NestJS guides for [controllers](https://docs.nestjs.com/controllers) and
 | A branch's request fails | Its result carries `{ error }` |
 | Caller aborts the shared signal | That call rejects with the signal's reason and cancels its in-flight requests |
 
-`timeout` applies per HTTP request. An `AbortSignal` applies to the whole call. Give each incoming request its own controller when callers need independent cancellation. Record selected fields such as model, method, and status in `onError`. URLs, headers, and bodies can contain credentials or personal data.
+`timeout` applies per HTTP request. See [request cancellation](#request-cancellation) to stop a whole call. Give each incoming request its own controller when callers need independent cancellation. Record selected fields such as model, method, and status in `onError`. URLs, headers, and bodies can contain credentials or personal data.
 
 ### Include fallbacks
 
@@ -1296,10 +1138,6 @@ const result = await including({
 
 Callbacks are for observing only. An error thrown inside a callback does not change the result.
 
-#### Cancellation and logging
-
-Pass an `AbortSignal` to `including({ list, signal })` or `combining(data, { includes, signal })` to cancel the entire call. Aborting stops in-flight requests and prevents further requests from starting. The call rejects with the signal's reason. Cancellation does not trigger the `onError` callback. The `timeout` option still applies to each HTTP request.
-
 #### Request log files
 
 While you learn the library or debug a config, set `log` to a folder to see which requests a call sends, in what order and how long each took. Each call writes one JSON file into that folder:
@@ -1500,6 +1338,181 @@ Use `at` to extract the relevant portion of an upstream response, `frame` to wra
 
 Prefer an explicit `local` key for batch joins. Preserve the fields needed by any nested or subsequent join; do not rely on a projection to remove them before matching. When migrating a legacy endpoint, test one-to-one and one-to-many matches, duplicate child keys, missing keys, no matches, and the output shape for each mode. Avoid assuming that the fallback on HTTP failure defines all successful-but-unmatched cases.
 
+<a id="cancellation-and-logging"></a>
+
+## Request cancellation
+
+Pass an `AbortSignal` to `including({ list, signal })` or `combining(data, { includes, signal })` to cancel the entire call. Aborting stops in-flight requests and prevents further requests from starting. The call rejects with the signal's reason. Cancellation does not trigger the `onError` callback. The `timeout` option still applies to each HTTP request.
+
+### Pass a signal to a reusable query
+
+The [quick start](#quick-start) fetches one post. To reuse the query in an HTTP handler, accept the post ID and an optional signal. Save this version as `post-query.js` for the Express example below.
+
+```js
+// post-query.js
+const { including } = require("including");
+
+const API = "https://jsonplaceholder.typicode.com";
+
+function getPostWithAuthor(id, signal) {
+  return including({
+    signal,
+    timeout: 3000,
+    list: [{
+      model: "post",
+      method: "GET",
+      url: `${API}/posts/${encodeURIComponent(id)}`,
+      includes: [{
+        model: "author",
+        method: "GET",
+        url: `${API}/users/$1`,
+        params: ["userId"],
+        selects: ["id", "name"],
+      }],
+    }],
+  });
+}
+
+module.exports = { getPostWithAuthor };
+
+if (require.main === module) {
+  getPostWithAuthor(1)
+    .then(({ post }) => {
+      if (post.error) throw new Error("Could not load the post");
+      console.log({ id: post.id, author: post.author });
+    })
+    .catch((error) => {
+      console.error(error.message);
+      process.exitCode = 1;
+    });
+}
+```
+
+Run `node post-query.js`. Here, `post.userId` fills `$1` and the returned user is attached at `result.post.author`.
+
+```js
+{ id: 1, author: { id: 1, name: "Leanne Graham" } }
+```
+
+## Express.js example
+
+Expose an aggregation endpoint such as `GET /posts/1`. Keep the upstream config on the server, validate the route parameter, and give each incoming request its own `AbortController`. If the connection closes before the response is sent, the handler aborts the upstream requests for that caller.
+
+In an Express project, install `including` and keep `post-query.js` from [the reusable query](#pass-a-signal-to-a-reusable-query) beside this file. In a fresh directory, install both dependencies with `npm install express including`.
+
+```js
+// server.js
+const express = require("express");
+const { getPostWithAuthor } = require("./post-query.js");
+
+const app = express();
+
+app.get("/posts/:id", async (req, res, next) => {
+  if (!/^[1-9]\d*$/.test(req.params.id)) {
+    return res.status(400).json({ error: "Invalid post ID" });
+  }
+
+  const controller = new AbortController();
+  const onClose = () => {
+    if (!res.writableEnded) controller.abort();
+  };
+  res.once("close", onClose);
+
+  try {
+    const { post } = await getPostWithAuthor(req.params.id, controller.signal);
+    if (controller.signal.aborted) return;
+
+    if (post?.isError && post.error?.status === 404) {
+      return res.status(404).json({ error: "Post not found" });
+    }
+    if (!post || post.error) {
+      return res.status(502).json({ error: "Could not load the post" });
+    }
+
+    return res.json(post);
+  } catch (error) {
+    if (!controller.signal.aborted) next(error);
+  } finally {
+    res.off("close", onClose);
+  }
+});
+
+app.listen(3000);
+```
+
+Run `node server.js` and open [http://localhost:3000/posts/1](http://localhost:3000/posts/1). The route sends a normal post when the author is unavailable. The `author` field will be `null` in that case. Express handles unexpected errors through its [error middleware](https://expressjs.com/en/guide/error-handling.html).
+
+## NestJS example
+
+Install `including` in an existing NestJS app. Put the aggregation config in an injectable service and use a controller to validate route parameters. Here the service translates upstream failures into Nest HTTP exceptions.
+
+```ts
+// posts.module.ts
+import {
+  BadGatewayException,
+  BadRequestException,
+  Controller,
+  Get,
+  Injectable,
+  Module,
+  NotFoundException,
+  Param,
+  ParseIntPipe,
+} from "@nestjs/common";
+import { including } from "including";
+
+const API = "https://jsonplaceholder.typicode.com";
+
+@Injectable()
+export class PostsService {
+  async getPost(id: number, signal?: AbortSignal) {
+    const { post } = await including({
+      signal,
+      timeout: 3000,
+      list: [{
+        model: "post",
+        method: "GET",
+        url: `${API}/posts/${id}`,
+        includes: [{
+          model: "author",
+          method: "GET",
+          url: `${API}/users/$1`,
+          params: ["userId"],
+          selects: ["id", "name"],
+        }],
+      }],
+    });
+
+    if (post?.isError && post.error?.status === 404) {
+      throw new NotFoundException("Post not found");
+    }
+    if (!post || post.error) {
+      throw new BadGatewayException("Could not load the post");
+    }
+    return post;
+  }
+}
+
+@Controller("posts")
+export class PostsController {
+  constructor(private readonly posts: PostsService) {}
+
+  @Get(":id")
+  getPost(@Param("id", ParseIntPipe) id: number) {
+    if (!Number.isSafeInteger(id) || id < 1) {
+      throw new BadRequestException("Invalid post ID");
+    }
+    return this.posts.getPost(id);
+  }
+}
+
+@Module({ controllers: [PostsController], providers: [PostsService] })
+export class PostsModule {}
+```
+
+Import `PostsModule` in your existing `AppModule`, start the app, and call `GET /posts/1`. The controller above leaves cancellation optional. To cancel on disconnect, create a controller per incoming request in the HTTP adapter layer and pass its signal to `PostsService.getPost()`.
+See the NestJS guides for [controllers](https://docs.nestjs.com/controllers) and [providers](https://docs.nestjs.com/providers).
+
 ## FAQ
 
 **Do I need to change my existing REST APIs?**
@@ -1527,6 +1540,8 @@ Yes, an AI coding agent can use the documented configuration interface as a targ
 No. A failed include uses `buildError()`, `default` or `null`. The application decides whether the relationship is required and maps failures to an appropriate response.
 
 ## Development
+
+Use Node.js 22 to run the full test suite. The package ships CommonJS and uses `node-fetch` 2.
 
 ```sh
 npm ci
@@ -1578,6 +1593,15 @@ Compare your application's responses against existing fixtures before rollout.
 The [three deprecated builders](#migrating-from-deprecated-include-builders) still work. Earlier versions could copy `headerIs` into the URL and body. If you passed credentials this way, review historical request logs and rotate any exposed credentials.
 
 For the package itself, report reproducible issues with the installed version, a minimal config, representative sanitized upstream data and expected versus actual output. Never include real credentials or sensitive records.
+
+## Example data sources
+
+The examples and local test scenarios use public placeholder APIs for demonstration and testing.
+
+- [JSONPlaceholder](https://jsonplaceholder.typicode.com/) is licensed under the [MIT License](https://github.com/typicode/jsonplaceholder/blob/master/LICENSE).
+- [DummyJSON](https://dummyjson.com/) is licensed under the [MIT License](https://github.com/Ovi/DummyJSON/blob/master/LICENSE).
+
+These are third-party services. They are not affiliated with or endorsed by Moonoi Forward Company Limited. Their availability, response data and API behavior are controlled by their respective owners. Do not use these public placeholder APIs as production dependencies.
 
 ## License
 
