@@ -9,6 +9,7 @@ interface RequestOption {
   method?: string;
   query?: any;
   timeout?: number;
+  acceptStatusCodes?: number[];
 }
 
 function appendQuery(url: string, query: string): string {
@@ -48,7 +49,7 @@ export class HttpClient {
       this.sessionId = params.sessionId;
     }
   }
-  async request(url: string, { query, ...params }: RequestOption, model = "") {
+  async request(url: string, { query, acceptStatusCodes, ...params }: RequestOption, model = "") {
     const sessionId = this.sessionId;
     const signal = sessionId ? Session.getSignal(sessionId) : undefined;
     throwIfAborted(signal);
@@ -79,7 +80,8 @@ export class HttpClient {
       finish?.({ ok: false, kind: failure.kind, code: failure.code });
       throw failure;
     }
-    const ok = status >= 200 && status < 300;
+    // สถานะที่กำหนดเพิ่มมีผลเฉพาะคำขอนี้ และยังรับ 2xx ตามเดิม
+    const ok = (status >= 200 && status < 300) || acceptStatusCodes?.includes(status) === true;
     finish?.({ ok, status, kind: ok ? undefined : "http" });
     if (!ok) {
       const failure: IncludingRequestError = { kind: "http", status, message: `HTTP ${status}`, error: text };

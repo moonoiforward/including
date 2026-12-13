@@ -132,3 +132,27 @@ test("a log that is not a string is a config error", async () => {
       error instanceof IncludingConfigError && error.issues[0].path === "log", JSON.stringify(log));
   }
 });
+
+test("an explicitly accepted HTTP 404 is logged as successful with its original status", async () => {
+  const dir = tempDir();
+  const data = await including({ log: dir, list: [
+    { model: "optional", method: "GET", url: base + "/missing", acceptStatusCodes: [404] },
+  ] });
+  assert.equal(data.optional, "no");
+  const { log } = readOnlyLog(dir);
+  assert.equal(log.requests[0].ok, true);
+  assert.equal(log.requests[0].status, 404);
+  assert.equal(log.requests[0].kind, undefined);
+});
+
+test("list buildError replaces the result without hiding the HTTP failure in the log", async () => {
+  const dir = tempDir();
+  const data = await including({ log: dir, list: [
+    { model: "orders", method: "GET", url: base + "/missing", buildError: () => [] },
+  ] });
+  assert.deepEqual(data, { orders: [] });
+  const { log } = readOnlyLog(dir);
+  assert.equal(log.requests[0].ok, false);
+  assert.equal(log.requests[0].status, 404);
+  assert.equal(log.requests[0].kind, "http");
+});

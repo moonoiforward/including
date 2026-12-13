@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here.
 
+## 0.1.2
+
+### Added
+
+- Added `buildDefault()` for unmatched batch targets and `buildError()` for failed top-level `list` and nested `includes` requests. Both callbacks are synchronous.
+- Added per-entry `acceptStatusCodes` to accept additional HTTP statuses alongside 2xx.
+
 ## 0.1.1
 
 ### Performance

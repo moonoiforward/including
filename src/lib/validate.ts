@@ -24,7 +24,7 @@ export class IncludingConfigError extends TypeError {
   }
 }
 
-const CALLBACKS = ["onSuccess", "onDone", "onError", "buildQuery", "buildBody", "buildHeaders"];
+const CALLBACKS = ["onSuccess", "onDone", "onError", "buildQuery", "buildBody", "buildHeaders", "buildDefault", "buildError"];
 
 const isObject = (value: unknown): value is Record<string, any> =>
   value != null && typeof value === "object" && !Array.isArray(value);
@@ -97,6 +97,11 @@ function checkEntry(entry: unknown, path: string, issues: IncludingConfigIssue[]
 
   if (given(entry.timeout) && !(typeof entry.timeout === "number" && entry.timeout > 0)) {
     fail("`timeout` must be a positive number of milliseconds");
+  }
+  const codes = entry.acceptStatusCodes;
+  if (given(codes) && (!Array.isArray(codes) ||
+      !Array.from(codes).every(code => Number.isInteger(code) && code >= 100 && code <= 599))) {
+    fail("`acceptStatusCodes` must be an array of integer HTTP status codes (100–599)");
   }
   for (const name of CALLBACKS) {
     if (given(entry[name]) && typeof entry[name] !== "function") fail(`\`${name}\` must be a function`);

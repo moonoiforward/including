@@ -184,7 +184,7 @@ async function resolveChildRequests(
       return skipRequest(inc, isBranch, inc.default ?? null, { identities });
     }
     const keyNames = mapKeynameForIncludes({ inc, identities, flatData: {} });
-    return mapDataFromList({ inc, keyNames, identities, flatData: {}, data: [] });
+    return mapBatch(inc, keyNames, identities, []);
   }
   if (!inc.duplicate) {
     values = MyObject.filterDuplicate(values);
@@ -261,6 +261,7 @@ async function requestForChildren({
     query: inc._query || query,
     body: inc._body || body,
     timeout: inc.timeout || Session.getTimeout(sessionId),
+    ...(inc.acceptStatusCodes && { acceptStatusCodes: inc.acceptStatusCodes }),
   };
   const url = replaceUrl(inc.url, Session.getReplaces(sessionId));
 
@@ -275,8 +276,10 @@ async function requestForChildren({
     if (isBranch) {
       return { [inc.model]: { error } };
     }
+    // หนึ่ง batch อาจมีหลายแถว แต่เกิดข้อผิดพลาดจาก request เดียว
+    const fallback = inc.buildError ? inc.buildError() : inc.default;
     for (const key of keyNames) {
-      flatData[key] = inc.default;
+      flatData[key] = fallback;
     }
     return flatData;
   }
@@ -297,6 +300,9 @@ async function requestForChildren({
       : inc;
     data = await processResponse({ inc: processInc, sessionId, data, dimension: dimension + 1 });
   }
+  if (data == null && inc.buildDefault && inc.on && !inc.each && !isBranch) {
+    return mapBatch(inc, keyNames, identities, []);
+  }
   if (isBranch || inc.each || inc.params || data == null || typeof data !== "object") {
     if (data != null && typeof data === "object" && (inc.selects || inc.excludes)) {
       data = selectsAndExcludes(data, inc);
@@ -309,14 +315,25 @@ async function requestForChildren({
     }
     return flatData;
   }
-  const result = mapDataFromList({ inc, keyNames, identities, flatData, data });
-  if (inc.selects || inc.excludes) {
-    for (const key of keyNames) {
-      if (Object.prototype.hasOwnProperty.call(result, key)) result[key] = selectsAndExcludes(result[key], inc);
+  return mapBatch(inc, keyNames, identities, data);
+}
+
+// ตรวจผลจับคู่ก่อน projection เพื่อแยกแถวที่หาไม่เจอออกจากแถวที่เลือกแล้วเหลือ {}
+function mapBatch(inc: Include, keyNames: string[], identities: Identity[], data: any[]) {
+  const result = mapDataFromList({ inc, keyNames, identities, flatData: {}, data });
+  if (!inc.buildDefault && !inc.selects && !inc.excludes) return result;
+  for (const key of keyNames) {
+    if (!Object.prototype.hasOwnProperty.call(result, key)) continue;
+    const match = result[key];
+    if (inc.on && inc.buildDefault && (match == null || (Array.isArray(match) && match.length === 0))) {
+      result[key] = inc.buildDefault();
+    } else if (inc.selects || inc.excludes) {
+      result[key] = selectsAndExcludes(match, inc);
     }
   }
   return result;
 }
+
 export async function processResponse({
   sessionId,
   inc,
@@ -392,6 +409,7 @@ async function request(
     headers: mergeHeaders(Session.getHeaders(sessionId), inc.headers),
     body: inc.body,
     timeout: inc.timeout || Session.getTimeout(sessionId),
+    ...(inc.acceptStatusCodes && { acceptStatusCodes: inc.acceptStatusCodes }),
   };
 
   let data: any;
@@ -400,7 +418,9 @@ async function request(
   } catch (error) {
     throwIfAborted(signal);
     reportError(inc, sessionId, error, { url, ...params });
-    return { ok: false, data: { isError: true, error }, error };
+    // เปลี่ยนเฉพาะค่าที่ส่งกลับให้ผู้ใช้ โดย onDone ยังได้รับข้อผิดพลาดเดิม
+    const fallback = inc.buildError ? inc.buildError() : { isError: true, error };
+    return { ok: false, data: fallback, error };
   }
   throwIfAborted(signal);
   notify(() => inc.onSuccess?.(null, { url, ...params }, data));

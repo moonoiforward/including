@@ -85,7 +85,7 @@ getPost(1).then((post) => console.log(post.author));
 ### ความสามารถที่ได้มาพร้อมกัน
 
 - request ที่ไม่ต้องรอกันจะรันพร้อมกัน
-- service ตัวหนึ่งล่ม หน้าจอยังตอบได้ field นั้นได้ค่า `default` หรือ `null` และ `onError` บอกว่า request ไหนล้มเหลว
+- service ตัวหนึ่งล่ม หน้าจอยังตอบได้ field นั้นใช้ `buildError()`, `default` หรือ `null` และ `onError` บอกว่า request ไหนล้มเหลว
 - ส่ง header เช่น `authorization` และ `x-request-id` ต่อให้ทุก service
 - ยกเลิก request ทั้งชุดด้วย `AbortSignal` เมื่อผู้ใช้ปิดการเชื่อมต่อ
 - config ผิด เช่น ไม่มี `url` หรือใช้ `params` คู่กับ `on` จะได้ `IncludingConfigError` ก่อนส่ง request แรก
@@ -123,6 +123,14 @@ getPost(1).then((post) => console.log(post.author));
 - ถ้า API รองรับ pagination ให้กำหนดขนาดหน้าที่เหมาะสมและประมวลผลทีละหน้า
 - ถ้ามีข้อมูลอยู่แล้ว ให้แบ่งเป็นชุดแล้ว `await combining()` ทีละชุด [ดูตัวอย่าง](#controlling-concurrency)
 - หากต้องจำกัดจำนวน request รวมจากผู้ใช้หลายคน ให้กำหนดเพดานร่วมในแอปหรือ API gateway
+
+### แยกกรณีจับคู่ไม่พบกับกรณี API ล้มเหลว (0.1.2)
+
+ในเวอร์ชันนี้ `buildDefault` และ `buildError` ต้องคืนค่าโดยตรง ระบบจะไม่รอ `Promise` จากฟังก์ชัน `async`
+
+- `buildDefault()` กำหนดค่าต่อแถวเมื่อ batch include มี `on` และไม่ได้เปิด `each` แต่จับคู่ไม่ได้ ถ้าเป็นอาร์เรย์ ID จะเรียกเมื่อไม่พบเลยทั้งชุด
+- `buildError()` กำหนดค่าทดแทนหนึ่งครั้งต่อ request ที่ล้มเหลวใน `list[]` หรือ `includes[]` เช่น `buildError: () => []` โดย `onError` และ `onDone` ยังได้รับข้อผิดพลาดตามเดิม
+- `acceptStatusCodes: [404]` เพิ่ม 404 เป็นสถานะสำเร็จสำหรับรายการนั้น โดยยังรับ 2xx เสมอ ต้องตรวจรูปแบบ body ให้ใช้กับการจับคู่ได้ [ดูตัวอย่าง](#include-fallbacks)
 
 ### ข้อควรรู้ก่อนใช้งานจริง
 
@@ -469,7 +477,7 @@ Call `enrichCart([{ productId: 1, quantity: 2 }])` to add a `product` field to t
 - **Dashboard endpoint.** Put independent entries such as `profile`, `orders`, and `notifications` in one `list`. The result uses each entry's `model` as its key.
 - **Nested microservice data.** Fetch orders, include customers, then add an address include inside the customer entry using the customer's `addressId`.
 - **Page with related filters.** Return posts and a separate list of distinct authors. Use a batch `branches` entry with `on: "data.userId"` on an array response framed under `data`.
-- **Optional enrichment.** Return the main record when an optional upstream request fails. An include uses its configured `default` or `null`. Use `onError` to record the failed dependency.
+- **Optional enrichment.** Return the main record when an optional upstream request fails. An include uses `buildError()`, `default` or `null`. Use `onError` to record the failed dependency.
 
 ## Deeply nested example: a cart page from DummyJSON
 
@@ -699,7 +707,7 @@ Things to keep in mind with deep trees:
 - **Keep the join field in `selects`.** In this example, `categoryInfo` keeps `slug` because the projected child data must still be matchable. With only `["name"]`, the category join would not have its matching key.
 - **Per-row levels multiply.** `owner`, `posts`, `comments` and `profile` send one request per row of the level above. Keep their `limit` small, or use a batch join when the API accepts several IDs.
 - **`limit: 0` loads the whole product list.** That is fine for the small example catalog (194 products in the original dataset). For a large catalog, use an API that filters by several IDs and set `foreign`.
-- **A failed include need not fail the page.** The failed include gets its `default` or `null`, and `onError` reports which request failed. The application must still decide whether that dependency is required.
+- **A failed include need not fail the page.** The failed include gets `buildError()`, `default` or `null`, and `onError` reports which request failed. The application must still decide whether that dependency is required.
 
 ## Microservices example: a BFF over internal services
 
@@ -1028,13 +1036,36 @@ See the NestJS guides for [controllers](https://docs.nestjs.com/controllers) and
 | Situation | Result |
 | --- | --- |
 | Invalid configuration | The call rejects with `IncludingConfigError` before sending requests |
-| Top-level HTTP or network failure | The affected model returns `{ isError: true, error }` |
+| Top-level HTTP or network failure | The affected model returns `buildError()` if supplied, otherwise `{ isError: true, error }` |
 | Response processing fails | The affected model returns `{ error }` |
-| An include's request fails | That field uses `default` or `null` |
+| An include's request fails | That field uses `buildError()` if supplied, otherwise `default` or `null` |
 | A branch's request fails | Its result carries `{ error }` |
 | Caller aborts the shared signal | That call rejects with the signal's reason and cancels its in-flight requests |
 
 `timeout` applies per HTTP request. An `AbortSignal` applies to the whole call. Give each incoming request its own controller when callers need independent cancellation. Record selected fields such as model, method, and status in `onError`. URLs, headers, and bodies can contain credentials or personal data.
+
+### Include fallbacks
+
+Version 0.1.2 adds the following options. Both builders must return values synchronously. For example, suppose the users service returns `{ data: [...] }` and uses a 404 with `{ data: [] }` for an empty search.
+
+```js
+const rows = await combining([{ userId: 7 }, { userId: 8 }], {
+  includes: [{
+    model: "author", method: "GET", url: API + "/users",
+    on: "userId", foreign: "id", local: "id", at: "data",
+    acceptStatusCodes: [404],
+    buildDefault: () => ({ state: "missing" }),
+    buildError: () => ({ state: "unavailable" }),
+  }],
+});
+```
+
+If only user 7 matches, only the second row receives the missing value. A 404 with an empty list gives both rows the missing value. A 503 triggers `onError` and one `buildError()` for the batch. Each row receives the fallback. These synchronous, zero-argument builders supply final values, so return only fields safe to expose. The library does not project their output through `selects` or `excludes`.
+
+- A batch target with a null ID, an empty ID list, an empty response body or a null extracted value can use `buildDefault()`. A missing `on` path has no destination and stays untouched. Partial list matches keep just the matched rows in response order.
+- `buildError()` also works for per-row `each` and `params` requests. Skipped per-row requests use the existing empty-value rules. Cancellation, mapping errors and exceptions thrown by builders do not invoke `buildError()`. Branches retain their original error shape.
+- In `including({ list: [...] })`, set `buildError: () => []` on a list entry to return an empty array for that model if its request fails. The failure still appears in the request log and triggers `onError` and `onDone(error, null)`. An accepted status follows the success path.
+- `acceptStatusCodes` is local to each root, include or branch. An accepted response runs the normal success path, including body parsing, extraction, mapping and logging. A batch still expects a list for mapping. An accepted error document with the wrong shape may therefore cause a processing error.
 
 ### Required vs. optional dependencies
 
@@ -1232,13 +1263,13 @@ Roots run concurrently and share one session per `including()` call. Give each r
 
 - `onSuccess(err, requestInfo, data)` runs after an entry's HTTP request succeeds. `requestInfo` contains the URL and the options that were sent.
 - `onDone(err, data)` runs once a top-level entry finishes. On success it gets `(null, result)`. On failure it gets `(error, null)`.
-- `onError(error, request)` runs when an entry's HTTP request fails: a network error, a timeout or a non-2xx status. It works on top-level entries, includes and branches, and runs once per failed row for `params` and `each`. `error` has the shape below. `request` holds `model`, `url`, `method`, `query`, `body`, `headers` and `timeout`. The result does not change: the include still gets `default` or `null`. A request skipped for an empty value is not an error.
+- `onError(error, request)` runs when an entry's HTTP request fails: a network error, a timeout or a status outside the accepted set. It works on top-level entries, includes and branches, and runs once per failed row for `params` and `each`. `error` has the shape below. `request` holds `model`, `url`, `method`, `query`, `body`, `headers` and `timeout`. The return value of `onError` is ignored. A request skipped for an empty value is not an error.
 
-Every failed request gives the same error shape, both to `onError` and in a failed top-level result (`{ isError: true, error }`):
+`onError` receives the following error details. Top-level failures also return them in `{ isError: true, error }` unless you supply `buildError`.
 
 | `error.kind` | When | Other fields |
 | --- | --- | --- |
-| `"http"` | The response status is not `2xx` | `status` (number), `message` (`"HTTP 404"`), `error` (the response body text) |
+| `"http"` | The response status falls outside `2xx` and `acceptStatusCodes` | `status` (number), `message` (`"HTTP 404"`), `error` (the response body text) |
 | `"timeout"` | The `timeout` ran out | `code: "ETIMEDOUT"`, `message` |
 | `"network"` | The request could not be sent or read, such as a refused connection | `code` (such as `"ECONNREFUSED"`) when the system gives one, `message` |
 
@@ -1396,7 +1427,10 @@ The function returns a Promise. `including` resolves to `{ [model]: result }`. `
 | `frame` | Wrap the response as `{ [frame]: response }`. |
 | `selects` | Fields to keep. Preserve keys needed for subsequent matching. See the nested example. |
 | `excludes` | Fields to remove at the end. |
-| `default` | The value to use when an include's request fails. The default is `null`. Explicit `false`, `0` and `""` are preserved. |
+| `acceptStatusCodes` | Extra HTTP status codes to accept alongside 2xx. Use an array of integers from 100 to 599. |
+| `buildDefault` | `() => any`. Called per unmatched batch target with `on` and no `each`. |
+| `buildError` | `() => any`. Called once per failed `list[]` or `includes[]` request. Overrides the top-level error result or the include’s `default`. |
+| `default` | The static fallback when an include's request fails. The default is `null`. Explicit `false`, `0` and `""` are preserved. |
 | `sessions` | Top-level only: `{ responseField: sessionName }`. |
 | `includes` | Child requests joined into each row. |
 | `branches` | Child requests whose results become a separate list. |
@@ -1448,7 +1482,7 @@ checkConfig().catch(console.error);
 
 ### HTTP and join behavior
 
-- Every `2xx` response counts as success. An empty body gives `null`. A body is parsed as JSON when possible and kept as text otherwise.
+- Every `2xx` response and any additional status listed in `acceptStatusCodes` counts as success. An empty body gives `null`. A body is parsed as JSON when possible and kept as text otherwise.
 - Object and array bodies are JSON-encoded. If you don't set `Content-Type`, it is set to `application/json`.
 - `query` is added after any query already in the URL and before the `#fragment`.
 - Join values such as `0`, `false` and `""` can match in the matching step. Numbers and strings with the same text match each other, so `1` matches `"1"`.
@@ -1460,7 +1494,7 @@ checkConfig().catch(console.error);
 
 ### Response shaping and matching
 
-Both `selects` and `excludes` preserve array positions, including nested rows. An object with no remaining fields becomes `{}`. An unmatched relation stays `null`.
+Both `selects` and `excludes` preserve array positions, including nested rows. An object with no remaining fields becomes `{}`. An unmatched scalar relation stays `null` unless `buildDefault` is supplied.
 
 Use `at` to extract the relevant portion of an upstream response, `frame` to wrap a result under a named key, `whole` on includes when retaining the original response is needed, and `selects` / `excludes` to project fields. See the cart example for extraction of `{ posts: [...] }` and `{ comments: [...] }`, and the branch use case for framing a list under `data`.
 
@@ -1490,7 +1524,7 @@ Yes, an AI coding agent can use the documented configuration interface as a targ
 
 **Does a failed include always make the parent endpoint fail?**
 
-No. A failed include uses its configured default or `null`. The application decides whether the relationship is required and maps failures to an appropriate response.
+No. A failed include uses `buildError()`, `default` or `null`. The application decides whether the relationship is required and maps failures to an appropriate response.
 
 ## Development
 

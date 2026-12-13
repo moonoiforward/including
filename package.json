@@ -1,6 +1,6 @@
 {
   "name": "including",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Low-code HTTP client for Node.js that fetches JSON from multiple REST APIs and joins it into one response. Batched includes avoid N+1 requests; useful for BFF and API aggregation.",
   "keywords": [
     "rest",

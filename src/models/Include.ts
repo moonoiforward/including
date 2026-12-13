@@ -52,9 +52,13 @@ export interface IncludeInterface {
    */
   timeout?: number;
 
-  /**
-   * Default value for the result on error (optional).
-   */
+  /** Additional HTTP status codes to accept for this entry, alongside all 2xx responses. */
+  acceptStatusCodes?: number[];
+  /** Builds the final value per unmatched batch target (on without each). */
+  buildDefault?: () => any;
+  /** Builds the final fallback once per failed list or include request. */
+  buildError?: () => any;
+  /** Static fallback on include request failure. */
   default?: string | number | boolean | null | ObjectJson | unknown[];
 
   /**
@@ -192,8 +196,7 @@ export interface IncludeInterface {
 
   /**
    * Called when this entry's HTTP request fails (network error, timeout or a
-   * non-2xx status). For per-row includes it runs once per failed row. The
-   * result is unchanged: the include still gets `default` or null.
+   * status outside the accepted set). This observer does not set the fallback.
    */
   onError?: IncludingErrorCallback;
 }
@@ -210,7 +213,7 @@ export interface IncludingErrorRequest {
 }
 /**
  * The error an HTTP request fails with.
- * - `http`: a non-2xx response; `status` is the HTTP status, `error` the body text.
+ * - `http`: a rejected HTTP status; `status` is the HTTP status, `error` the body text.
  * - `timeout`: the `timeout` option ran out; `code` is `"ETIMEDOUT"`.
  * - `network`: the request could not be sent or read; `code` is the system
  *   code such as `"ECONNREFUSED"`, when there is one.
@@ -232,6 +235,9 @@ export class Include implements IncludeInterface {
   model: string;
   method: string;
   timeout?: number;
+  acceptStatusCodes?: number[];
+  buildDefault?: () => any;
+  buildError?: () => any;
   default?: string | number | boolean | null | ObjectJson | unknown[];
   headers?: any;
   query?: any;
@@ -267,6 +273,9 @@ export class Include implements IncludeInterface {
     this.method = data["method"];
     this.model = data["model"];
     this.timeout = data["timeout"];
+    this.acceptStatusCodes = data["acceptStatusCodes"];
+    this.buildDefault = data["buildDefault"];
+    this.buildError = data["buildError"];
     this.default = data["default"] ?? null;
     this.query = data["query"];
     this.headers = data["headers"] || {};
