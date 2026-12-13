@@ -48,6 +48,24 @@ test("dotted destinations preserve sibling fields and replace stale subtrees", (
   assert.deepEqual(input.meta.owner, { old: true });
 });
 
+for (const mode of ["each", "params"]) {
+  test(mode + " results stay isolated across concurrent calls with frozen input and responses", async t => {
+    const original = Object.freeze({ id: 1 });
+    const input = Object.freeze([original, original]);
+    const response = Object.freeze({ nested: Object.freeze({ name: "ok" }) });
+    const request = t.mock.method(HttpClient.prototype, "request", async () => response);
+    const options = mode === "each" ? { each: true } : { on: undefined, params: ["id"] };
+    const [a, b] = await Promise.all([combine(input, options), combine(input, { ...options, model: "other" })]);
+    assert.equal(request.mock.callCount(), 4);
+    assert.deepEqual(a, input.map(row => ({ ...row, child: response })));
+    assert.deepEqual(b, input.map(row => ({ ...row, other: response })));
+    a[0].child.nested.name = "changed";
+    assert.equal(a[1].child.nested.name, "ok");
+    assert.equal(b[0].other.nested.name, "ok");
+    assert.equal(response.nested.name, "ok");
+  });
+}
+
 test("leaf responses bypass flatten even with projection", async t => {
   const flatten = t.mock.method(MyObject, "flatten");
   t.mock.method(HttpClient.prototype, "request", async () => [{ id: 1, note: "omit" }]);

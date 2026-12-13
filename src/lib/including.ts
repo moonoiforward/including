@@ -170,7 +170,11 @@ async function resolveChildRequests(
     if (isBranch) {
       return { [inc.model]: results.map((result) => result[inc.model]) };
     }
-    return results.reduce((merged, result) => ({ ...merged, ...result }), {});
+    // สร้าง merged ใหม่ต่อการเรียกครั้งนี้ แล้วเขียนผลตามลำดับเดิมของแต่ละแถว
+    // Object.assign แก้เฉพาะ merged จึงไม่ต้องคัดลอกผลสะสมทั้งหมดซ้ำทุกรอบ
+    const merged: Record<string, unknown> = Object.create(null);
+    for (const result of results) Object.assign(merged, result);
+    return merged;
   }
 
   let values = mapIdentities(identities);
