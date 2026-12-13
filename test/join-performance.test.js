@@ -1,0 +1,78 @@
+const assert = require("node:assert/strict");
+const { test } = require("node:test");
+const { combining, including, IncludingConfigError } = require("..");
+const { HttpClient } = require("../dist/lib/http-client");
+const MyObject = require("../dist/lib/my-object").default;
+const { applyReplacements } = require("../dist/lib/flat");
+
+const entry = (options = {}) => ({
+  model: "child", method: "GET", url: "https://example.invalid/items",
+  on: "id", local: "id", foreign: "ids", ...options,
+});
+const combine = (input, options) => combining(input, { includes: [entry(options)] });
+
+test("unrelated fields survive every three-element combination of mixed JSON values", async t => {
+  // ทดสอบครบ 9 × 9 × 9 แบบ เพื่อให้เจอกรณีที่ null หรือค่าคนละชนิดทำให้ตำแหน่งแถวเลื่อน
+  const values = [null, 0, false, "x", {}, [], { x: 1 }, [1], { x: { a: 2 } }];
+  const input = [];
+  for (const a of values) for (const b of values) for (const c of values) {
+    input.push({ id: 1, items: [a, b, c] });
+  }
+  const before = structuredClone(input);
+  const request = t.mock.method(HttpClient.prototype, "request", async () => [{ id: 1 }]);
+  const output = await combine(input, { duplicate: false });
+  assert.deepEqual(request.mock.calls[0].arguments[1].query.ids, [1]);
+  assert.deepEqual(output, before.map(row => ({ ...row, child: { id: 1 } })));
+  assert.deepEqual(input, before);
+});
+
+test("nested writes retain nulls, numeric and dotted keys, empty containers and untouched rows", async t => {
+  const input = {
+    items: [{ id: 1 }, null, { id: 2 }, [], {}, { nested: [[1, null], []] }],
+    "items.id": 99, labels: { "01": "one", "1": "two" },
+  };
+  const before = structuredClone(input);
+  const request = t.mock.method(HttpClient.prototype, "request", async () => [{ id: 1, "a.b": true }]);
+  const result = await combine(input, { on: "items.id" });
+  assert.deepEqual(request.mock.calls[0].arguments[1].query.ids, [1, 2]);
+  assert.deepEqual(input, before);
+  before.items[0].child = { id: 1, "a.b": true };
+  before.items[2].child = null;
+  assert.deepEqual(result, before);
+});
+
+test("dotted destinations preserve sibling fields and replace stale subtrees", () => {
+  const input = { meta: { label: "keep", owner: { old: true } } };
+  assert.deepEqual(applyReplacements(input, { "meta.owner": { id: 1 }, "other.user": null }),
+    { meta: { label: "keep", owner: { id: 1 } }, other: { user: null } });
+  assert.deepEqual(input.meta.owner, { old: true });
+});
+
+test("leaf responses bypass flatten even with projection", async t => {
+  const flatten = t.mock.method(MyObject, "flatten");
+  t.mock.method(HttpClient.prototype, "request", async () => [{ id: 1, note: "omit" }]);
+  assert.deepEqual(await including({ list: [entry({ selects: ["id"] })] }), { child: [{ id: 1 }] });
+  assert.equal(flatten.mock.callCount(), 0);
+});
+
+test("array branches do not conflict with array methods or length", async t => {
+  t.mock.method(HttpClient.prototype, "request", async (_, options, model) =>
+    model === "root" ? { rows: [{ id: 1 }, null] } : { ok: true });
+  const branches = ["length", "slice"].map(model => entry({ model, on: undefined }));
+  const result = await including({ list: [entry({ model: "root", at: "rows", branches })] });
+  assert.deepEqual(result.root, { data: [{ id: 1 }, null], length: { ok: true }, slice: { ok: true } });
+});
+
+test("overlapping output paths follow configuration order even if requests finish out of order", async t => {
+  t.mock.method(HttpClient.prototype, "request", async (_, options, model) => {
+    if (model === "owner.profile") {
+      await new Promise(resolve => setImmediate(resolve));
+      return { source: "first" };
+    }
+    return { source: "last" };
+  });
+  const result = await combining({ id: 1, owner: { id: 2 } }, {
+    includes: [entry({ model: "owner.profile", each: true }), entry({ model: "profile", on: "owner.id", each: true })],
+  });
+  assert.deepEqual(result.owner.profile, { source: "last" });
+});

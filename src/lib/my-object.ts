@@ -1,5 +1,4 @@
 import { flatten, unflatten } from './flat';
-import { isNumber } from './regex';
 export default class MyObject {
   static filterDuplicate(arr: any[]) {
     return arr.filter(function (item, pos) {
@@ -19,27 +18,6 @@ export default class MyObject {
     return data;
   }
   static flatten(data: any) {
-    let flatData: any = flatten(data);
-
-    /**
-     * if deepest is array make to array
-     */
-    Object.keys(flatData).forEach((key) => {
-      const keySplit = key.split(".");
-      if (keySplit.length > 1) {
-        const last = keySplit[keySplit.length - 1];
-        if (isNumber(last)) {
-          keySplit.pop();
-          const keyForArray = keySplit.join(".");
-          if (flatData[keyForArray]) {
-            flatData[keyForArray].push(flatData[key]);
-          } else {
-            flatData[keyForArray] = [flatData[key]];
-          }
-          delete flatData[key];
-        }
-      }
-    });
-    return flatData;
+    return flatten(data, true);
   }
 }

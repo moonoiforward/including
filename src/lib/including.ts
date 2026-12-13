@@ -1,3 +1,4 @@
+import { applyReplacements } from "./flat";
 import MyObject from "./my-object";
 import { logDirectory, RequestLog } from "./request-log";
 import MyString from "./my-string";
@@ -328,15 +329,17 @@ export async function processResponse({
   if (data == null || typeof data !== "object") {
     return data;
   }
-  const isArray = Array.isArray(data);
+  // เมื่อไม่มีงานชั้นถัดไป ก็ไม่ต้องไล่ทุกฟิลด์เพื่อสร้างดัชนีสำหรับ join
+  if (!inc.includes?.length && !inc.branches?.length) return data;
   const flatData = MyObject.flatten(data);
   const keys = Object.keys(flatData);
   const children = [
     ...(inc.branches ?? []).map((child) => ({ child, isBranch: true })),
     ...(inc.includes ?? []).map((child) => ({ child, isBranch: false })),
   ];
-  if (children.length === 0) return data;
 
+  // เมื่อข้อมูลของ parent นี้พร้อม ให้เริ่มงานลูกในระดับเดียวกันพร้อมกัน
+  // settleRequests คืนผลตามลำดับใน children แม้แต่ละ request จะเสร็จคนละเวลา
   const results = await settleRequests(children.map(async ({ child, isBranch }) => {
     throwIfAborted(signal);
     if (child.buildQuery) {
@@ -350,34 +353,19 @@ export async function processResponse({
     }
     return resolveChildRequests(child, { sessionId, flatData, keys, dimension, isBranch });
   }));
-  // Remove old descendants only where a child actually wrote a replacement.
-  // Walk path boundaries so replacing "profile" leaves "profileExtra" intact.
   const replacements = Object.assign(Object.create(null), ...results);
-  for (const key of keys) {
-    for (let dot = key.indexOf("."); dot !== -1; dot = key.indexOf(".", dot + 1)) {
-      if (Object.prototype.hasOwnProperty.call(replacements, key.slice(0, dot))) {
-        delete flatData[key];
-        break;
-      }
+  if (Array.isArray(data) && inc.branches?.length) {
+    // path เช่น 0.user เขียนลงในแถว ส่วน branch อยู่ระดับเดียวกับ data
+    // แยกไว้เพื่อป้องกันชื่อ branch เช่น length หรือ slice ชนกับสมาชิกของอาร์เรย์
+    const rows = Object.create(null);
+    const branches = Object.create(null);
+    for (const [key, value] of Object.entries(replacements)) {
+      const target = /^\d+([.]|$)/.test(key) ? rows : branches;
+      target[key] = value;
     }
+    return { data: applyReplacements(data, rows), ...applyReplacements({}, branches) };
   }
-  const combined = { ...flatData, ...replacements };
-  if (isArray) {
-    const unflatten: any = MyObject.unflatten(combined);
-    if (inc.branches?.length) {
-      const rows = Object.keys(unflatten)
-        .filter((key) => /^\d+$/.test(key))
-        .sort((a, b) => Number(a) - Number(b))
-        .map((key) => unflatten[key]);
-      const result: any = { data: rows };
-      for (const [key, value] of Object.entries(unflatten)) {
-        if (!/^\d+$/.test(key)) result[key] = value;
-      }
-      return result;
-    }
-    return Object.keys(unflatten).map((key) => unflatten[key]);
-  }
-  return MyObject.unflatten(combined);
+  return applyReplacements(data, replacements);
 }
 
 /** @deprecated Use processResponse instead. */

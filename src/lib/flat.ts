@@ -35,13 +35,22 @@ function isWalkable(value: unknown): value is Container {
   return isContainer(value) && !isBuffer(value) && Object.keys(value).length > 0;
 }
 
-export function flatten(target: unknown): Record<string, unknown> {
+export function flatten(target: unknown, forJoins = false): Record<string, unknown> {
   const output: Record<string, unknown> = {};
   const walk = (node: Container, prefix: string) => {
     for (const key of Object.keys(node)) {
+      // ข้ามชื่อฟิลด์ที่มีจุดหรือเป็นตัวเลขตอนหา ID เพราะอาจสับสนกับ path หรือดัชนีอาร์เรย์
+      // ฟิลด์เหล่านี้ยังอยู่ในข้อมูลต้นฉบับที่ใช้สร้างผลลัพธ์
+      if (forJoins) {
+        if (!key || key.includes(".") || isUnsafeKey(key)) continue;
+        if (!Array.isArray(node) && /^\d+$/.test(key)) continue;
+      }
       const path = prefix ? prefix + DELIMITER + key : key;
       const value = node[key];
-      if (isWalkable(value)) {
+      if (forJoins && Array.isArray(value) && !value.some(isWalkable)) {
+        // เก็บชุด ID เช่น [1, 2, 3] ไว้ที่ path เดียว เพื่อให้ batch join จับคู่ได้ทั้งชุด
+        output[path] = value.slice();
+      } else if (isWalkable(value)) {
         walk(value, path);
       } else {
         output[path] = value;
@@ -114,4 +123,37 @@ export function unflatten(target: unknown): unknown {
     }
   }
   return result;
+}
+
+// ใช้ผลจาก flatten เพื่อค้นหาตำแหน่งเท่านั้น แล้วคัดลอกโครงสร้าง JSON จากต้นฉบับ
+// เพื่อรักษาตำแหน่ง null ในอาร์เรย์ผสม และแยกออบเจ็กต์ว่าง {} ออกจากอาร์เรย์ว่าง []
+function copyValue(value: any): any {
+  if (Array.isArray(value)) return value.map(copyValue);
+  if (!isPlainObject(value)) return value;
+  const copy: Record<string, unknown> = {};
+  for (const key of Object.keys(value)) {
+    if (!isUnsafeKey(key)) copy[key] = copyValue(value[key]);
+  }
+  return copy;
+}
+
+export function applyReplacements(data: unknown, replacements: Record<string, unknown>) {
+  const output = copyValue(data);
+  for (const [path, value] of Object.entries(replacements)) {
+    const parts = path.split(DELIMITER);
+    if (parts.some(isUnsafeKey)) continue;
+    let parent = output;
+    for (let i = 0; i < parts.length - 1; i++) {
+      const key = parts[i];
+      if (!hasOwn(parent, key) || parent[key] == null) {
+        parent[key] = /^\d+$/.test(parts[i + 1]) ? [] : {};
+      }
+      parent = parent[key];
+      if (!isContainer(parent)) break;
+    }
+    // แทนที่ทั้งฟิลด์เพื่อไม่ให้ข้อมูลเก่าที่ถูกตัดออกด้วย selects หรือ excludes ติดกลับมา
+    // คัดลอกแยกต่อแถว เพราะหลายแถวอาจจับคู่กับออบเจ็กต์เดียวกันจาก API
+    if (isContainer(parent)) parent[parts[parts.length - 1]] = copyValue(value);
+  }
+  return output;
 }
