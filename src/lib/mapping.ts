@@ -225,6 +225,23 @@ export function mapDataFromList({
   }
 
   const local = inc.local;
+  // สร้าง Map ครั้งเดียวเมื่อหลายแถวใช้ ID เดี่ยวและระบุฟิลด์ local
+  // ถ้าค้นครั้งเดียว find() หยุดได้ทันทีที่เจอ ส่วนชุด ID ต้องเก็บทุกแถวที่ตรงตามลำดับจาก API
+  if (local && identities.length > 1 && identities.every(({ value }) => !Array.isArray(value))) {
+    const first = new Map<string, unknown>();
+    for (const row of data) {
+      if (row == null || typeof row !== "object") continue;
+      const key = identityKey(row[local]);
+      // ถ้า ID ซ้ำ ให้เก็บแถวแรกเหมือน find() รวมถึงกรณีที่ 1 กับ "1" ใช้คีย์เดียวกัน
+      if (key !== undefined && !first.has(key)) first.set(key, row);
+    }
+    identities.forEach(({ value }, i) => {
+      const key = identityKey(value);
+      flatData[keyNames[i]] = key === undefined ? null : first.get(key) ?? null;
+    });
+    return flatData;
+  }
+
   const matches = (row: any, keys: Set<string>) => {
     if (row == null || typeof row !== "object") return false;
     const hasKey = (value: unknown) => {

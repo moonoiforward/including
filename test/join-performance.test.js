@@ -11,6 +11,23 @@ const entry = (options = {}) => ({
 });
 const combine = (input, options) => combining(input, { includes: [entry(options)] });
 
+test("indexed joins retain the first match, equivalent keys, falsy values and missing IDs", async t => {
+  const rows = [null, "skip", { id: "1", first: true }, { id: 1 }, { id: 0 }, { id: false }, { id: "" }];
+  t.mock.method(HttpClient.prototype, "request", async () => rows);
+  const result = await combine([1, "1", "0", false, "", 7, null].map(id => ({ id })));
+  assert.deepEqual(result.map(row => row.child), [rows[2], rows[2], rows[4], rows[5], rows[6], null, null]);
+  result[0].child.first = false;
+  assert.equal(rows[2].first, true);
+  assert.equal(result[1].child.first, true);
+});
+
+test("array joins retain response order and duplicate rows alongside scalar joins", async t => {
+  const rows = [{ id: 2 }, { id: 1 }, { id: 2, extra: true }];
+  t.mock.method(HttpClient.prototype, "request", async () => rows);
+  const result = await combine([{ id: [1, 2] }, { id: 2 }, { id: [] }]);
+  assert.deepEqual(result.map(row => row.child), [rows, rows[0], []]);
+});
+
 test("deduplication preserves first occurrence, holes, NaN filtering and reference equality", () => {
   const obj = {};
   const values = [, NaN, -0, 0, false, "0", obj, obj, {}, NaN, undefined];
