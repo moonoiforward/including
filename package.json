@@ -56,6 +56,7 @@
     "prepare": "npm run build",
     "nodemon": "nodemon",
     "dev": "ts-node-dev --respawn --transpile-only ./src/dev.ts",
+    "benchmark": "npm run build && node scripts/benchmark.js",
     "test": "npm run build && node --test test/*.test.js test/dummyjson/*.test.js",
     "test:dummyjson": "npm run build && node --test test/dummyjson/*.test.js",
     "test:dummyjson:online": "npm run build && DUMMYJSON_ONLINE=1 node --test test/dummyjson/*.test.js",

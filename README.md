@@ -1463,6 +1463,21 @@ npm pack --dry-run
 
 `npm test` builds the package and runs the core tests and the local DummyJSON fixture suite. `npm run test:dummyjson:online` and `npm run test:jsonplaceholder` exercise public APIs. The `prepare` script builds `dist/`, which ships in the npm tarball.
 
+### Offline benchmark
+
+Run `npm run benchmark` from a source checkout. To compare two builds, run `npm run benchmark -- /path/to/other/dist` with a built baseline that has its dependencies installed. The script alternates builds, checks output equality and request counts, and reports timings separately from unit tests.
+
+| Scenario | Rows | HTTP calls | 0.1.0 (ms) | 0.1.1 (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Scalar batch | 3,000 | 1 | 168.517 | 14.768 |
+| Favorites and two other joins | 3,000 | 3 | 222.282 | 33.998 |
+| Per-row requests | 2,000 | 2000 | 875.511 | 28.474 |
+| Nested batch | 1,000 | 2 | 90.659 | 13.183 |
+| Distinct IDs, each supplied twice | 3,000 | 1 | 41.549 | 1.724 |
+| Root without children | 10,000 | 1 | 35.254 | 0.097 |
+
+These are median milliseconds on Node.js 22.17.0 from one local comparison, with three warmups and eleven timed runs per build. HTTP responses are in memory. Timings cover the library call and exclude network latency, JSON parsing and the equality check. Production latency depends on your services and payloads.
+
 When changing join behavior, add tests for nested paths, batching, empty input, response projection, partial failures, timeout and cancellation. Public API tests complement local fixtures but should not be the only evidence of deterministic behavior.
 
 <a id="upgrade-010"></a>
