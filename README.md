@@ -107,9 +107,25 @@ getPost(1).then((post) => console.log(post.author));
 - หลังเลือก field แถวที่ไม่มี field เหลือจะเป็น `{}` และยังอยู่ตำแหน่งเดิม ส่วนข้อมูลที่ Join ไม่พบจะยังเป็น `null`
 - หากเคยส่ง token ผ่าน `headerIs` ของ [Builder ทั้งสามตัว](#migrating-from-deprecated-include-builders) ให้ตรวจ log ของระบบเดิม เพราะ token อาจเคยติดไปกับ URL หรือ body
 
+### อัปเกรดจาก 0.1.0 เป็น 0.1.1
+
+- ใช้ `selects` และ `excludes` เป็นอาร์เรย์ของชื่อฟิลด์ เช่น `selects: ["id"]` เลือกเพียงอย่างเดียวต่อรายการ หากระบุ `local` หรือ `foreign` ให้ใช้สตริงที่ไม่ว่าง ระบบจะตรวจค่าเหล่านี้ก่อนส่ง HTTP
+- ระบุ `local` สำหรับ Batch Join เพื่อจับคู่ด้วยฟิลด์ที่ต้องการ เมื่อหลายแถวใช้ ID เดี่ยว ระบบจะสร้างดัชนีและเลือกรายการแรกที่ตรงกัน ส่วนการ Join ด้วยอาร์เรย์ ID จะเรียงตามผลจาก API
+- การ Join จะรักษาตำแหน่ง `null` และข้อมูลผสมในฟิลด์อื่นไว้ตามเดิม ดู [ตัวอย่างและข้อจำกัด](#join-shapes-and-performance)
+- ถ้าใช้ `sessions` ให้ตั้งชื่อแยกกันในแต่ละ root เพราะทุก root ในการเรียกครั้งเดียวกันใช้พื้นที่เก็บค่าร่วมกันและทำงานพร้อมกัน
+
+### การจัดการ Concurrency และ Pagination
+
+`including` ออกแบบให้ request ที่เป็นอิสระต่อกันในระดับเดียวกันเริ่มทำงานพร้อมกันเพื่อลดเวลารอ ทุกครั้งที่ข้อมูลจาก parent พร้อม ระบบจะเริ่ม `includes` และ `branches` ของ parent นั้นได้ทันที โดยไม่ต้องรอให้ parent อื่นทำงานเสร็จ
+
+**แอปเป็นผู้ควบคุมจำนวน request ที่ทำงานพร้อมกัน** เพราะแต่ละ service รองรับโหลดได้ต่างกัน ตัวอย่างเช่น ถ้าหนึ่งหน้ามี 20 แถว และมี `each: true` สองรายการที่เรียก API แยกกันทุกแถว ก็อาจเริ่มได้ถึง 40 request พร้อมกันในระดับนั้น
+
+- ถ้า API รองรับ pagination ให้กำหนดขนาดหน้าที่เหมาะสมและประมวลผลทีละหน้า
+- ถ้ามีข้อมูลอยู่แล้ว ให้แบ่งเป็นชุดแล้ว `await combining()` ทีละชุด [ดูตัวอย่าง](#controlling-concurrency)
+- หากต้องจำกัดจำนวน request รวมจากผู้ใช้หลายคน ให้กำหนดเพดานร่วมในแอปหรือ API gateway
+
 ### ข้อควรรู้ก่อนใช้งานจริง
 
-- **ไม่จำกัด concurrency โดยตั้งใจ** แอปเป็นผู้ควบคุมปริมาณ request ที่ส่งไปแต่ละ service เอง เช่น แบ่งแถวเป็นก้อน ([ดูตัวอย่าง](#controlling-concurrency))
 - **ค่าใน `params` ไม่ถูก encode** ใช้กับ field ที่เชื่อถือได้ เช่น ID ที่เป็นตัวเลข หรือตรวจค่าก่อน
 - **batch join ลด request ได้เฉพาะเมื่อ API ปลายทางรับหลาย ID ได้**
 - **ไม่มี retry และ cache** request ที่ล้มเหลวจะล้มเหลวครั้งเดียว
@@ -1032,7 +1048,7 @@ A missing match and an HTTP failure may produce similar output. Use `onError` an
 
 | Concern | Guidance |
 | --- | --- |
-| Concurrency | By design, `including` does not limit concurrency: every request of a level starts at once. The application decides how much load each upstream gets: bound page sizes and per-row fan-out, or split the rows as shown below. |
+| Concurrency | The application controls the load on each service. See [Controlling concurrency](#controlling-concurrency) for pagination and chunking. |
 | Timeouts | `timeout` is per HTTP request (default 120000 ms). Use a shared abort signal for an overall deadline. |
 | Batching | Only batch against compatible endpoints; use `duplicate: false` to remove repeated IDs within a batch. |
 | Request deduplication | Requests are not deduplicated across entries: two entries with the same URL send two requests. Reusing a config definition is not a cache. |
@@ -1043,15 +1059,34 @@ A missing match and an HTTP failure may produce similar output. Use `onError` an
 | Observability | Use `onError` and correlation IDs; measure latency, request count and error rates in the application. |
 | Public response contracts | Map internal errors to safe application responses; enforce required dependencies and expected types. |
 
+### Join shapes and performance
+
+Prefer batch endpoints that accept a list of IDs. Set `foreign` to the request parameter and `local` to the field on each returned row. Without `local`, matching searches all values in a row, so a field such as `count` can match before the intended ID. Use `at: "data"` when the endpoint returns `{ data: [...] }`.
+
+| Parent data | Include options (URL and method omitted) | Output |
+| --- | --- | --- |
+| `{ positionId: 123 }` | `{ on: "positionId", model: "position", foreign: "ids", local: "id" }` | `position` holds the first matching row or `null`. |
+| `{ personTypeIds: [1, 2] }` | `{ on: "personTypeIds", model: "personTypes", foreign: "ids", local: "id" }` | `personTypes` holds all matching rows in response order, including duplicate rows. No matches gives `[]`. |
+| `{ favorites: [{ id: 1, note: "A" }] }` | `{ on: "favorites.id", model: "favorite", foreign: "ids", local: "id" }` | Each matching parent gets `favorites[i].favorite` beside its existing `id` and `note`. |
+
+For repeated scalar lookups with `local`, 0.1.1 builds a temporary index per response. This trades memory for fewer scans. Array IDs still use response-order filtering. Use `duplicate: false` to send each distinct ID once per batch. Use `each` or `params` when the upstream requires one request per row.
+
+Use arrays of scalar IDs or consistently shaped objects for join inputs. Mixed arrays in unrelated JSON fields retain their order and nulls. Literal dotted keys and numeric object keys are preserved as data but cannot serve as join paths. Keep `params` fields within the same array scope.
+
 ### Controlling concurrency
 
-Each upstream service has its own limits, and only the application knows them. To cap the per-row requests sent at once, split the parent rows and run `combining()` on one chunk at a time:
+`including` starts independent requests concurrently at every level to reduce waiting time. Top-level entries start together. As soon as a parent response is ready, its `includes` and `branches` can start, even while other parents are still loading.
+
+**Your application controls concurrency.** The library has no built-in request limit. When the upstream supports pagination, choose a page size that fits its capacity and finish processing one page before fetching the next. For example, a page of 20 rows with two `each: true` entries can start up to 40 requests at that level if every row has both IDs. Nested requests may overlap with them.
+
+If you already have the rows, process one chunk at a time with `combining()`.
 
 ```js
 const { combining } = require("including");
 
-// At most `size` per-row requests to the upstream at a time.
+// Limit parent rows per chunk. Each row can trigger several requests.
 async function combineInChunks(rows, options, size = 20) {
+  if (!Number.isInteger(size) || size < 1) throw new RangeError("Expected a positive chunk size");
   const result = [];
   for (let i = 0; i < rows.length; i += size) {
     result.push(...(await combining(rows.slice(i, i + size), options)));
@@ -1190,6 +1225,8 @@ A top-level entry can save fields of its response with `sessions`. Child `query`
   ],
 }
 ```
+
+Roots run concurrently and share one session per `including()` call. Give each root a distinct alias. If two roots write the same name, whichever writes last wins. Read saved fields in descendants of the root that sets them. A sibling may run before the value exists.
 
 #### Callbacks
 
@@ -1377,6 +1414,8 @@ Each entry, at any depth, must have a `model`, a `url` and a `method`. These com
 | Problem | Why |
 | --- | --- |
 | `selects` together with `excludes` | Choose one field filter per entry to avoid returning unintended fields. |
+| Invalid `selects` or `excludes` (checked since 0.1.1) | Supply an array of non-empty field paths, e.g. `["id"]`. |
+| Invalid `local` or `foreign` (checked since 0.1.1) | Omit the option or use a non-empty string. |
 | `params` together with `on` | `params` sends one request per row with the values in the URL. `on` is not used. |
 | `params` together with `each` | `params` already sends one request per row. |
 | `each` without `on` | `each` sends the `on` value with each request. |
