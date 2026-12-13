@@ -79,6 +79,25 @@ test("leaf responses bypass flatten even with projection", async t => {
   assert.equal(flatten.mock.callCount(), 0);
 });
 
+test("invalid nested options fail before HTTP and report their location", async t => {
+  const request = t.mock.method(HttpClient.prototype, "request", async () => []);
+  for (const options of [{ selects: "id" }, { excludes: [1] }, { selects: [" "] },
+    { local: 1 }, { foreign: {} }, { on: [] }, { params: "id" }, { includes: {} }, { branches: {} }]) {
+    await assert.rejects(including({ list: [entry({ includes: [entry(options)] })] }), error =>
+      error instanceof IncludingConfigError && error.issues[0].path === "list[0].includes[0]");
+  }
+  assert.equal(request.mock.callCount(), 0);
+});
+
+test("unexpected batch object reports model and extraction path without response data", async t => {
+  t.mock.method(HttpClient.prototype, "request", async () => ({ data: { secret: "private" } }));
+  const matches = error => error instanceof TypeError && /child.*array.*data.*object.*at/.test(error.message)
+    && !error.message.includes("private");
+  await assert.rejects(combine({ id: 1 }, { at: "data" }), matches);
+  const result = await including({ list: [entry({ model: "root", includes: [entry({ on: "data.secret", at: "data" })] })] });
+  assert.ok(matches(result.root.error));
+});
+
 test("array branches do not conflict with array methods or length", async t => {
   t.mock.method(HttpClient.prototype, "request", async (_, options, model) =>
     model === "root" ? { rows: [{ id: 1 }, null] } : { ok: true });

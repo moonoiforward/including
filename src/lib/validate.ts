@@ -57,7 +57,16 @@ function checkEntry(entry: unknown, path: string, issues: IncludingConfigIssue[]
   if (!model) fail("`model` must be a non-empty string");
   if (!isText(entry.url)) fail("`url` must be a non-empty string");
   if (!isText(entry.method)) fail("`method` must be a non-empty string, such as \"GET\"");
-  if (given(entry.on) && !isText(entry.on)) fail("`on` must be a non-empty string");
+  for (const name of ["on", "local", "foreign"]) {
+    if (given(entry[name]) && !isText(entry[name])) fail(`\`${name}\` must be a non-empty string`);
+  }
+  // Array.from ทำให้ช่องว่างในอาร์เรย์กลายเป็น undefined เพื่อให้ every ตรวจพบด้วย
+  for (const name of ["selects", "excludes"]) {
+    const fields = entry[name];
+    if (given(fields) && (!Array.isArray(fields) || !Array.from(fields).every(isText))) {
+      fail(`\`${name}\` must be an array of non-empty field paths`);
+    }
+  }
   if (given(entry.selects) && given(entry.excludes)) {
     fail("use either `selects` or `excludes`, not both");
   }

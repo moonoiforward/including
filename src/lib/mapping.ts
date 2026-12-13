@@ -217,6 +217,13 @@ export function mapDataFromList({
   flatData: any;
   data: any[];
 }) {
+  if (!Array.isArray(data)) {
+    const path = inc.at && !inc.whole ? ` at "${inc.at}"` : "";
+    throw new TypeError(
+      `[including] Model "${inc.model}" expected an array for batch mapping${path}, received ${typeof data}. Check the "at" option.`
+    );
+  }
+
   const local = inc.local;
   const matches = (row: any, keys: Set<string>) => {
     if (row == null || typeof row !== "object") return false;
