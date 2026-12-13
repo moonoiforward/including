@@ -11,6 +11,12 @@ const entry = (options = {}) => ({
 });
 const combine = (input, options) => combining(input, { includes: [entry(options)] });
 
+test("deduplication preserves first occurrence, holes, NaN filtering and reference equality", () => {
+  const obj = {};
+  const values = [, NaN, -0, 0, false, "0", obj, obj, {}, NaN, undefined];
+  assert.deepEqual(MyObject.filterDuplicate(values), values.filter((v, i) => values.indexOf(v) === i));
+});
+
 test("unrelated fields survive every three-element combination of mixed JSON values", async t => {
   // ทดสอบครบ 9 × 9 × 9 แบบ เพื่อให้เจอกรณีที่ null หรือค่าคนละชนิดทำให้ตำแหน่งแถวเลื่อน
   const values = [null, 0, false, "x", {}, [], { x: 1 }, [1], { x: { a: 2 } }];
