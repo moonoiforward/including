@@ -1594,6 +1594,90 @@ The [three deprecated builders](#migrating-from-deprecated-include-builders) sti
 
 For the package itself, report reproducible issues with the installed version, a minimal config, representative sanitized upstream data and expected versus actual output. Never include real credentials or sensitive records.
 
+## Deep nested JSONPlaceholder configuration
+
+This configuration walks ten levels through one JSONPlaceholder domain. Lists stay as arrays, and each nested request uses the ID from the object immediately above it.
+
+```js
+const { including } = require("including");
+const API = "https://jsonplaceholder.typicode.com";
+
+const result = await including({
+  list: [{
+    model: "user",
+    method: "GET",
+    url: `${API}/users/1`,
+    includes: [{
+      model: "posts",
+      method: "GET",
+      url: `${API}/users/$1/posts`,
+      params: ["id"],
+      query: { _limit: 1 },
+      includes: [{
+        model: "author",
+        method: "GET",
+        url: `${API}/users/$1`,
+        params: ["userId"],
+        includes: [{
+          model: "todos",
+          method: "GET",
+          url: `${API}/users/$1/todos`,
+          params: ["id"],
+          query: { _limit: 1 },
+          includes: [{
+            model: "owner",
+            method: "GET",
+            url: `${API}/users/$1`,
+            params: ["userId"],
+            includes: [{
+              model: "albums",
+              method: "GET",
+              url: `${API}/users/$1/albums`,
+              params: ["id"],
+              query: { _limit: 1 },
+              includes: [{
+                model: "curator",
+                method: "GET",
+                url: `${API}/users/$1`,
+                params: ["userId"],
+                includes: [{
+                  model: "postsAgain",
+                  method: "GET",
+                  url: `${API}/users/$1/posts`,
+                  params: ["id"],
+                  query: { _limit: 1 },
+                  includes: [{
+                    model: "authorAgain",
+                    method: "GET",
+                    url: `${API}/users/$1`,
+                    params: ["userId"],
+                    includes: [{
+                      model: "todosAgain",
+                      method: "GET",
+                      url: `${API}/users/$1/todos`,
+                      params: ["id"],
+                      query: { _limit: 1 },
+                      includes: [{
+                        model: "ownerAgain",
+                        method: "GET",
+                        url: `${API}/users/$1`,
+                        params: ["userId"],
+                      }],
+                    }],
+                  }],
+                }],
+              }],
+            }],
+          }],
+        }],
+      }],
+    }],
+  }],
+});
+```
+
+The resulting shape is `user.posts[].author.todos[].owner.albums[].curator.postsAgain[].authorAgain.todosAgain[].ownerAgain`.
+
 ## Example data sources
 
 The examples and local test scenarios use public placeholder APIs for demonstration and testing.
